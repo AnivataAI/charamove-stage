@@ -9,14 +9,14 @@ import { freely, picked, takePick } from '../speakers'
 import type { Env, Policy } from '../runner'
 
 export function chatPolicy(run: Run, env: Env, setup: { until: number; close(): void }): Policy {
-  // your line answered next; your last line is what it answers (AIRI); a word of its own after a quiet while, once
-  let requested = false, replyToOwner = false, lastReply = 0, nudges = 0
+  // your line answered next; on multi-character AIRI, an addressed co-star may follow up once before waiting for you
+  let requested = false, replyToOwner = false, followUps = 0, lastReply = 0, nudges = 0
   return {
     kind: 'chat', waitsWhileHeld: true,
     // the record and the cast were opened when it started: a chat begun with nothing said starts with a line
     async open() { requested = !env.state().lines.length; lastReply = clock.now() },
     limits: { until: setup.until, timeUp: 'cut', generations: { again: true } },
-    heard(n) { if (n) { requested = true; replyToOwner = true; nudges = 0 } },
+    heard(n) { if (n) { requested = true; replyToOwner = true; followUps = 0; nudges = 0 } },
     next() {
       run.event = env.state().scope === 'public' && !(run.airi && replyToOwner) ? env.inbox.take(['external', 'game'])?.event ?? null : null
       if (run.event) requested = true
@@ -31,18 +31,34 @@ export function chatPolicy(run: Run, env: Env, setup: { until: number; close(): 
       }
       env.set({ waitingInput: false })
       const pool = env.cast().filter((character) => character.lines === 'ai')
+      const lastLine = env.state().lines.findLast((line) => !line.cut && !line.audience)
+      const addressedCoStar = !replyToOwner && lastLine && !lastLine.human && lastLine.to
+        ? pool.find((character) => character.name === lastLine.to && character.id !== lastLine.who)
+        : undefined
       const lastHuman = [...env.state().lines].reverse().find((line) => line.human && !line.audience)
-      // the event's character, else the one you picked, else the one your last line names, else one picked freely
+      // the event's character, else your explicit pick, else an addressed co-star follow-up, else whom your line names, else one picked freely
       const choice = takePick()
       const speaker = pool.find((character) => character.id === (run.event?.character ?? choice))
-        ?? pool.find((character) => lastHuman?.text.includes(character.name)) ?? freely(pool, env.state().lines)
+        ?? addressedCoStar
+        ?? (replyToOwner ? pool.find((character) => lastHuman?.text.includes(character.name)) : undefined)
+        ?? freely(pool.filter((character) => pool.length === 1 || character.id !== lastLine?.who), env.state().lines)
+        ?? freely(pool, env.state().lines)
       if (!speaker) throw new Error(tr('舞台上没有已就绪的 AI 角色'))
       return { speak: speaker, viewer: null, replyToOwner }
     },
-    after({ said, input }) {
+    after({ said, input }, turn) {
       // cut off by you (you spoke, or skipped): what you say next is answered; cut off otherwise: tried again
+      const wasOwnerReply = replyToOwner
       requested = !said && !input
       replyToOwner &&= requested
+      if (said && !input && run.airi && wasOwnerReply && followUps < 1) {
+        const pool = env.cast().filter((character) => character.lines === 'ai')
+        const last = env.state().lines.findLast((line) => !line.cut && !line.human)
+        if (pool.length > 1 && last?.who === turn.speak.id && last.to && pool.some((c) => c.name === last.to && c.id !== turn.speak.id)) {
+          requested = true
+          followUps++
+        }
+      }
       run.event = null; lastReply = clock.now()
     },
     ended: {

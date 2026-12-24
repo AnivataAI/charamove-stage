@@ -47,7 +47,7 @@ export type Ask = {
 export interface Brain { reply(a: Ask, signal: AbortSignal): Promise<Reply> }
 
 export type ModelConfig = { kind: 'openai'; provider: string; base: string; key: string; model: string; airi?: boolean }
-export type LivLivConfig = { kind: 'livliv' }
+export type LivLivConfig = { kind: 'livliv'; airi?: boolean }
 export type BrainConfig = { kind: 'demo' } | ModelConfig | LivLivConfig
 
 import { PROVIDERS, type Provider } from './brains/providers'
@@ -113,7 +113,8 @@ function settleVoice() {
 }
 const voiceChosen = () => voiceSaved ?? false
 let own = loaded.own
-const effective = (): BrainConfig => (choice.text && signedIn() ? LIVLIV_TEXT : own)
+const livlivBrain = (): LivLivConfig => (own.airi === false ? { kind: 'livliv', airi: false } : LIVLIV_TEXT)
+const effective = (): BrainConfig => (choice.text && signedIn() ? livlivBrain() : own)
 /** what the AI characters think with now: livliv.ai's text, the model of one's own, or the demo (for this run) */
 let config: BrainConfig = effective()
 let demo = false
@@ -124,7 +125,7 @@ export const loadBrainConfig = () => config
 /** the model of one's own, saved (kept while livliv.ai's text is on) */
 export const previousModelConfig = (): ModelConfig => own
 /** the saved choice: livliv.ai's text, or the model of one's own */
-export const savedBrain = (): ModelConfig | LivLivConfig => (choice.text ? LIVLIV_TEXT : own)
+export const savedBrain = (): ModelConfig | LivLivConfig => (choice.text ? livlivBrain() : own)
 /** livliv.ai's parts in use now: chosen, and signed in (a sign-in gone leaves both off until it is back) */
 export const livlivNow = () => ({ text: features.points && choice.text && signedIn(), voice: features.points && voiceChosen() && signedIn() })
 /** livliv.ai's parts as chosen, signed in or not */
@@ -185,7 +186,11 @@ export function saveOwnModel(c: ModelConfig) {
 /** livliv.ai's text, or a model of one's own in its place (livliv.ai's text off) */
 export function saveBrainConfig(c: ModelConfig | LivLivConfig) {
   if (c.kind === 'openai') { own = c; choice = { ...choice, text: false }; keepText(false) }
-  else if (!choice.text) { choice = { ...choice, text: features.points }; keepText(choice.text) }
+  else {
+    own = { ...own, airi: c.airi }
+    if (!choice.text) choice = { ...choice, text: features.points }
+    keepText(choice.text)
+  }
   demo = false
   changed()
 }

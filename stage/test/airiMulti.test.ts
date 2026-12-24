@@ -1,0 +1,201 @@
+// Multi-character Project AIRI: per-character perspective flip, co-star trailing turn input, adaptive memory budget,
+// expressive <|ACT|> + smart gaze/handoff/listener reactions, and addressed co-star follow-up in chatPolicy.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { parseAiriMarkers } from '../src/airiMarkers'
+import { AIRI_MEMORIES, AIRI_MULTI_MEMORIES, airiMemoryLimit, airiUtterance, buildAiriTurn as airiTurnOf, priorMessages } from '../src/brains/airiTurn'
+import { once, type Engine, type TurnRequest } from '../src/brains/engines/types'
+import { airiIdentityWithCast as identity, personaOf } from '../src/brains/persona'
+import type { Line } from '../src/core/lines'
+import type { ModelConfig } from '../src/brain'
+import type { CharacterItem, Talk } from '../src/scene'
+import type { ConvState } from '../src/sessions/state'
+import { spend } from '../src/sessions/budget'
+import { setChance } from '../src/sessions/chance'
+import { clock, setClock } from '../src/sessions/clock'
+import { Inbox } from '../src/sessions/queue'
+import { current, order, Run } from '../src/sessions/run'
+import { handOver, runSession, type Env } from '../src/sessions/runner'
+import { Wake } from '../src/sessions/wake'
+import { chatPolicy } from '../src/sessions/policies/chat'
+
+const model: ModelConfig = { kind: 'openai', provider: 'custom', base: 'http://model.test/v1', key: 'k', model: 'm' }
+const actor = (id: string, name: string, over: Partial<CharacterItem> = {}): CharacterItem => ({
+  id, kind: 'character', name, persona: `${name} loves lively debates.`, lines: 'ai', chatty: 1, length: 'short',
+  x: 0, y: 0, w: 100, h: 100, z: 0, scale: 1, flip: false, hidden: false, locked: false, muted: false,
+  driver: 'idle', gaze: 'people', readAloud: false, voice: { source: 'api', id: '' },
+  reactions: { enabled: true, intensity: 0.8, listen: true },
+  ...over,
+} as CharacterItem)
+
+const nana = actor('nana', 'Nana', { x: 0, persona: '海边插画师，喜欢猫和雨天。', stance: '支持手绘' })
+const kai = actor('kai', 'Kai', { x: 300, persona: '安静的程序员，喜欢复古游戏和手冲咖啡。', tagline: '总在修 bug 的游戏宅' })
+const sena = actor('sena', 'Sena', { x: 600, persona: '元气偶像练习生，最怕早起。' })
+
+const line = (id: string, who: string, name: string, text: string, over: Partial<Line> = {}): Line => ({
+  id, who, name, text, emotion: 'neutral', action: 'none', to: null, ...over,
+})
+
+function makeRequest(speaker: CharacterItem, others: CharacterItem[], lines: Line[], over: Partial<TurnRequest['context']> = {}, constraints: Partial<TurnRequest['constraints']> = {}): TurnRequest {
+  return {
+    speaker,
+    persona: personaOf(speaker, 'zh', 'private'),
+    cast: { others, humans: [], layout: [speaker, ...others].map((c) => c.name), role: null },
+    context: {
+      sessionId: 's1', scope: 'private', topic: '周末去哪里', lines, memories: [],
+      viewer: null, replyToOwner: false, mode: 'conversation', ...over,
+    },
+    constraints: { language: 'zh', depth: 'casual', cutIn: false, allowBatch: true, ...constraints },
+  }
+}
+
+test('per-character perspective: only the current speaker\'s lines become assistant turns; co-stars\' lines are user context', () => {
+  const transcript: Line[] = [
+    line('l1', 'me', '我', '你们周末想去哪？', { human: true }),
+    line('l2', 'nana', 'Nana', '我想去海边画日落！'),
+    line('l3', 'nana', 'Nana', '顺便看海鸥。'),
+    line('l4', 'nana', 'Nana', '这句被打断不算', { cut: true }),
+    line('l5', 'kai', 'Kai', '海边风太大了，不如去咖啡馆。'),
+    line('l6', 'sena', 'Sena', '只要不用早起去哪都行！'),
+  ]
+  // When Kai speaks next after Sena, Sena's trailing turn becomes Kai's immediate input, while Nana's lines are user turns and Kai's own line is assistant.
+  const kaiTurn = airiTurnOf(makeRequest(kai, [nana, sena], transcript), model)
+  assert.equal(kaiTurn.input, 'Sena: 只要不用早起去哪都行！')
+  const kaiHistory = priorMessages(kaiTurn)
+  assert.deepEqual(kaiHistory.map((m) => [m.role, m.content]), [
+    ['user', '我: 你们周末想去哪？'],
+    ['user', 'Nana: 我想去海边画日落！'],
+    ['user', 'Nana: 顺便看海鸥。'],
+    ['assistant', '海边风太大了，不如去咖啡馆。'],
+  ])
+  assert.ok(kaiHistory.filter((m) => m.role === 'user').every((m) => typeof (m as { createdAt?: number }).createdAt === 'number'))
+
+  // When Sena speaks after Nana's 2-sentence turn, both of Nana's trailing sentences combine into Sena's input without duplicating in history.
+  const senaTurn = airiTurnOf(makeRequest(sena, [nana, kai], transcript.slice(0, 4)), model)
+  assert.equal(senaTurn.input, 'Nana: 我想去海边画日落！ 顺便看海鸥。')
+  assert.deepEqual(priorMessages(senaTurn).map((m) => [m.role, m.content]), [
+    ['user', '我: 你们周末想去哪？'],
+  ])
+})
+
+test('single-character identity stays byte-for-byte unchanged while multi-character identity adds co-stars, layout and banter rules', () => {
+  const solo = identity(nana, 'zh', 'private')
+  assert.equal(solo.includes('Co-stars sharing the stage'), false)
+  const multi = identity(nana, 'zh', 'private', {
+    others: [kai, sena], humans: ['Mei'], layout: ['Nana', 'Kai', 'Sena', 'Mei'], role: 'host',
+    depth: 'discussion', cutIn: true, gameLead: 'Kai', seesScreen: false,
+  })
+  assert.ok(multi.startsWith(solo + '\n'))
+  assert.match(multi, /Co-stars sharing the stage: "Kai": 总在修 bug 的游戏宅; "Sena": 元气偶像练习生，最怕早起。; "Mei" \(human performer\)\./)
+  assert.match(multi, /Stage positions from left to right: Nana, Kai, Sena, Mei \(you are "Nana"\)\./)
+  assert.match(multi, /You are the host:/)
+  assert.match(multi, /You cut in before the previous speaker finished:/)
+  assert.match(multi, /"Kai" is operating the game screen;/)
+})
+
+test('memory cap scales from 48 for a solo character to 24 per character for multi-character casts', () => {
+  assert.equal(airiMemoryLimit(1), AIRI_MEMORIES)
+  assert.equal(airiMemoryLimit(2), AIRI_MULTI_MEMORIES)
+  assert.equal(airiMemoryLimit(3), 24)
+})
+
+test('airiUtterance resolves explicit and inferred look, turn handoff (to) and at-most-once co-star listener reactions', () => {
+  const req = makeRequest(nana, [kai, sena], [])
+  const state = { listenerReacted: false }
+
+  // Sentence 1: explicit marker with listener reaction
+  const cue1 = parseAiriMarkers('<|ACT {"emotion":"amused","motion":"tilt","look":"Kai","to":"Kai","listener":{"who":"Kai","emotion":"shy","motion":"shy"}}|>x').cues[0]
+  const u1 = airiUtterance({ text: 'Nana: 呐，Kai 你今天又喝了三杯咖啡吧？', cue: cue1 }, req, state)
+  assert.equal(u1.text, '呐，Kai 你今天又喝了三杯咖啡吧？', 'strips accidental self-name prefix in multi-cast')
+  assert.equal(u1.look, 'Kai')
+  assert.equal(u1.to, 'Kai')
+  assert.equal(u1.listeners?.[0]?.who, 'kai')
+  assert.equal(u1.listeners?.[0]?.cue.feeling, 'shy')
+
+  // Sentence 2 in same turn without explicit listener: does not spam a second auto-listener reaction
+  const cue2 = parseAiriMarkers('<|ACT {"emotion":"happy"}|>x').cues[0]
+  const u2 = airiUtterance({ text: 'Sena，你觉得呢？', cue: cue2 }, req, state)
+  assert.equal(u2.look, 'Sena', 'inferred gaze from unique mention')
+  assert.equal(u2.to, 'Sena', 'inferred turn handoff from addressed question')
+  assert.equal(u2.listeners, undefined, 'capped at one listener reaction per turn unless explicitly marked')
+
+  // Fresh turn with basic emotion marker only: synthesizes a subtle listener reaction for the addressed co-star
+  const freshState = { listenerReacted: false }
+  const u3 = airiUtterance({ text: 'Kai，你觉得这个方案怎么样？', cue: parseAiriMarkers('<|ACT {"emotion":"curious"}|>x').cues[0] }, req, freshState)
+  assert.equal(u3.to, 'Kai')
+  assert.equal(u3.listeners?.[0]?.who, 'kai')
+  assert.equal(u3.listeners?.[0]?.cue.action, 'tilt')
+})
+
+test('multi-character AIRI chatPolicy: an addressed co-star follows up once before waiting for the user', async () => {
+  let now = 1_000_000, timerId = 0
+  const timers = new Map<number, { at: number; f: () => void }>()
+  setClock({ now: () => now, timeout: (f, ms) => { timers.set(++timerId, { at: now + ms, f }); return timerId }, clear: (i) => { if (i !== undefined) timers.delete(i) } })
+  setChance(() => 0)
+  order.lastTurn = order.skipped = order.forced = null
+  try {
+    const said: string[] = []
+    const state = {
+      running: true, mode: 'chat', scope: 'private', paused: false,
+      lines: [line('0', 'nana', 'Nana', '你好！')] as Line[],
+      turns: 0, limit: 12, gap: 0.6, generations: 0, generationLimit: 10,
+      error: '', ended: '', waitingInput: false, waitingAudience: false, retryAt: 0, needModel: false,
+    } as ConvState
+    // Nana tosses to Kai ("to": "Kai"); Kai tosses back to Nana ("to": "Nana"), which must NOT loop endlessly (capped at 1 follow-up).
+    const engine: Engine = {
+      id: 'airi', caps: { stream: true, vision: true, tools: true, multiCast: true },
+      reply: (req) => once(async () => ({
+        text: req.speaker.id === 'nana' ? 'Kai，你说周末是不是该去海边？' : 'Nana，我还是投咖啡馆一票。',
+        emotion: 'amused', action: 'none',
+        to: req.speaker.id === 'nana' ? 'Kai' : 'Nana',
+      })),
+    }
+    const env: Env = {
+      engine: () => engine, follow: () => {}, letGo: () => {},
+      state: () => state, set: (patch) => { Object.assign(state, patch) },
+      cast: () => [nana, kai],
+      talk: () => ({ order: 'free', danmaku: 0, interrupt: 0, proactiveSeconds: 0 }) as Talk,
+      demo: () => null, inbox: new Inbox(), wake: new Wake(),
+      held: () => state.paused, epoch: () => 0, blocked: () => false,
+      async consume(_run, item) { state.lines = [...state.lines, item.line]; said.push(`you: ${item.line.text}`) },
+      nextEpoch: () => {}, openPublic: async () => {},
+      async yourTurn() { return null }, async sayYours() {},
+      async speak(run, who, signal, viewer, replyToOwner) {
+        Object.assign(state, spend(state))
+        for await (const u of (run.engine ?? engine).reply({ speaker: who, context: { viewer, replyToOwner } } as never, signal)) {
+          const delivered = line(String(state.lines.length + 1), who.id, who.name, u.text, { to: u.to })
+          state.lines = [...state.lines, delivered]
+          said.push(`${who.name}: ${u.text}`)
+          order.lastTurn = who.id
+        }
+        state.turns++
+        return true
+      },
+      ahead: () => null, lineLimit: () => 12, cutting: () => false,
+      waitingForYou: () => {}, interrupt: () => {}, silence: () => {}, lookAround: () => {},
+    }
+    const run = new Run('chat')
+    run.airi = { model, actorId: 'nana', actorIds: ['nana', 'kai'], windowId: '' }
+    handOver(run, env, model)
+    const done = runSession(chatPolicy(run, env, { until: now + 600_000, close: () => {} }), run, env)
+    const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)) }
+    await settle()
+    assert.equal(state.waitingInput, true)
+    env.inbox.push({ kind: 'typed', line: line('u1', 'me', '我', 'Nana，周末去哪好？', { human: true }) })
+    env.wake.wake()
+    await settle()
+    assert.deepEqual(said, [
+      'you: Nana，周末去哪好？',
+      'Nana: Kai，你说周末是不是该去海边？',
+      'Kai: Nana，我还是投咖啡馆一票。',
+    ], 'Kai follows up once to Nana\'s handoff, then both wait for the user')
+    assert.equal(state.waitingInput, true)
+    assert.equal(state.generations, 2)
+    run.controller.abort()
+    await done
+  } finally {
+    current()?.controller.abort()
+    setClock()
+    setChance()
+  }
+})

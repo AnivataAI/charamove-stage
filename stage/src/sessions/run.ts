@@ -21,8 +21,21 @@ export type LineAhead = { started(): void; dropped(): void }
  *  stops it, the viewer's message it answers, and the line with its voice when made */
 export type Ahead = { who: CharacterItem; after: string; topic: string; ctl: AbortController; chat: Chat | null; made: Promise<unknown> }
 
-/** the session runs on AIRI: its model, the character it is bound to, a window it sees, a game it plays */
-export type AiriBinding = { model: ModelConfig; actorId: string; windowId: string; game?: AiriGameConnection }
+/** the session runs on AIRI: its model, the bound AI cast, the primary character for game/window control, a window it sees, and a game it plays */
+export type AiriBinding = {
+  model: ModelConfig
+  actorId: string
+  actorIds?: string[]
+  windowId: string
+  shareVision?: boolean
+  game?: AiriGameConnection
+}
+
+export const hasAiriActor = (airi: Pick<AiriBinding, 'actorId' | 'actorIds'>, id: string) =>
+  airi.actorIds ? airi.actorIds.includes(id) : airi.actorId === id
+
+export const seesAiriVision = (airi: Pick<AiriBinding, 'actorId' | 'shareVision'>, id: string) =>
+  !!(airi.shareVision || airi.actorId === id)
 
 export class Run {
   /** stops the session */

@@ -135,10 +135,10 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
         </div>
         <datalist id="model-list">{models.map((m) => <option key={m} value={m} />)}</datalist>
       </label>
-      {/* AIRI runs in the desktop app and on any web page (持续聊天 there); on the web fold the switch under 高级选项 */}
+      {/* AIRI runs in the desktop app and on any web page (chat and conversation there); on the web fold the switch under 高级选项 */}
       {features.vision || !features.airi
-        ? <label className="switch"><span>{tr('单角色会话优先使用 AIRI')}{!features.airi && <span className="desk-tag">{tr('桌面版')}</span>}</span><input type="checkbox" disabled={!features.airi} checked={features.airi && d.airi !== false} onChange={(e) => change({ airi: e.target.checked })} /><i /></label>
-        : <details className="advanced-options"><summary>{tr('高级选项')}</summary><label className="switch"><span>{tr('单角色会话优先使用 AIRI')}</span><input type="checkbox" checked={d.airi !== false} onChange={(e) => change({ airi: e.target.checked })} /><i /></label></details>}
+        ? <label className="switch"><span>{tr('会话优先使用 AIRI')}{!features.airi && <span className="desk-tag">{tr('桌面版')}</span>}</span><input type="checkbox" disabled={!features.airi} checked={features.airi && d.airi !== false} onChange={(e) => change({ airi: e.target.checked })} /><i /></label>
+        : <details className="advanced-options"><summary>{tr('高级选项')}</summary><label className="switch"><span>{tr('会话优先使用 AIRI')}</span><input type="checkbox" checked={d.airi !== false} onChange={(e) => change({ airi: e.target.checked })} /><i /></label></details>}
     </>}
     {st.err && <p className="hint error" role="alert">{st.err}</p>}
     {st.batch && <p className="hint" role="status">{tr('可以聊天，连接游戏或发送画面需要流式输出。')}</p>}

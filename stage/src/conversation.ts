@@ -31,7 +31,8 @@ import { cancelRestore, openHistory, outputOn, restoring, sessionScope, showPubl
 import { publicSwitch } from './sessions/scope'
 import { watchOutputs } from './sessions/outputs'
 import { clearCurrent, current, order } from './sessions/run'
-import { pick } from './sessions/speakers'
+import { hasAiriActor } from './sessions/airiBinding'
+import { freely, pick } from './sessions/speakers'
 import { dropAhead, interruptTurn } from './sessions/speak'
 import { startChat, startDuet, startLive } from './sessions/start'
 import { turnPublic } from './sessions/runner'
@@ -125,7 +126,7 @@ export const talk = {
   externalEvent(event: ExternalEvent, kind: 'external' | 'game' = 'external'): boolean {
     const state = conversation(), airi = current()?.airi, realtime = current()?.realtime
     if (!state.running || state.scope !== 'public' || inbox.hasSeen(event.id)) return false
-    if (airi && (!state.sessionId || (event.character && event.character !== airi.actorId))) return false
+    if (airi && (!state.sessionId || (event.character && !hasAiriActor(airi, event.character)))) return false
     if (realtime && !realtime.event(event)) return false
     inbox.seenNow(event.id)
     set({ lines: [...conversation().lines, { id: uid(), who: `external:${event.source}`, name: event.source, text: event.message.slice(0, 4000), emotion: 'neutral', action: 'none', to: null, human: true, audience: true }] })
@@ -137,7 +138,7 @@ export const talk = {
     if (event.started) {
       const state = conversation(), airi = current()?.airi
       if (!state.running || state.scope !== 'public') return
-      if (airi && (!state.sessionId || event.character !== airi.actorId)) return
+      if (airi && (!state.sessionId || (event.character ? !hasAiriActor(airi, event.character) : false))) return
       holds.dialogue.add(event.id); interruptTurn(current())
     } else holds.dialogue.delete(event.id)
     current()?.realtime?.pause(conversation().paused || holds.dialogue.size > 0)
@@ -212,7 +213,11 @@ export const talk = {
     const speaking = conversation().speaking
     if (run?.yourTurn) run.yourTurn.skip()
     else if (speaking) cut(speaking.id, true, run?.lineAhead)
-    else if (conversation().mode === 'chat') { pick(voices().find((character) => character.lines === 'ai')?.id ?? null); wake.wake() }
+    else if (conversation().mode === 'chat') {
+      const ai = voices().filter((character) => character.lines === 'ai')
+      pick((freely(ai.filter((c) => ai.length === 1 || c.id !== order.lastTurn), conversation().lines) ?? ai[0])?.id ?? null)
+      wake.wake()
+    }
     else run?.hurry?.()
   },
   /** this character speaks next (a click on its card): an AI one after the current line, or, idle, at once; one you

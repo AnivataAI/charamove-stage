@@ -85,6 +85,12 @@ const server = createServer(async (req, res) => {
     if (!req.url.endsWith('/chat/completions')) return res.writeHead(404).end()
     const prompt = JSON.stringify(body.messages)
     const tools = body.tools?.map(({ function: tool }) => tool.name) ?? []
+    if (JSON.stringify(body.messages.findLast(({ role }) => role === 'user'))?.includes('Multi-cast desktop probe')) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      turns.push({ at: Date.now(), messages: body.messages, closed: null, finished: true, multi: true })
+      event(res, '<|ACT {"emotion":"amused","motion":"nod","look":"Rally Nana"}|> Duo commentary live.')
+      return finish(res)
+    }
     if (JSON.stringify(body.messages.findLast(({ role }) => role === 'user'))?.includes('Retry the temporary fault')) {
       // Exhaust the embedded provider's own retries before exercising the live session's backoff.
       if (++retryCalls <= 4) return res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '0' }).end('{"error":{"message":"Temporary model outage"}}')
@@ -183,7 +189,7 @@ try {
   app = await electron.launch({
     executablePath: join(root, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'),
     args: [root, '--app=stage', '--user-data=' + join(artifacts, 'profile'), '--api=' + origin,
-      '--stage-dir=' + process.env.STAGE_TEST_RESOURCES,
+      '--stage-dir=' + process.env.STAGE_TEST_RESOURCES, '--use-mock-keychain',
       '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-audio-capture=' + audioInput],
     timeout: 30000,
   })
@@ -237,10 +243,9 @@ try {
   assert.equal(outputScope, 'public')
   await page.waitForFunction(() => !window.__stage.conversation().output)
   publicReply = ''
-  // 和角色聊天's start button; the status line names the engine
+  // 和角色聊天's start button; the session runs on AIRI
   await page.locator('.console .start-button', { hasText: '开始聊天' }).click()
   await page.waitForFunction(() => window.__stage.conversation().waitingInput)
-  await page.locator('.status-line .st-tag', { hasText: 'AIRI' }).waitFor()
   assert.equal(await page.evaluate(() => window.__stage.conversation().engine), 'airi')
   assert.equal(await page.evaluate(() => window.__stage.conversation().scope), 'private')
   // what you type in the console: before a start, 和角色聊天's first line (it starts the chat); while one runs, a line
@@ -266,7 +271,7 @@ try {
   publicReply = 'Nothing private to share on camera.'
   await page.evaluate(async () => { await window.__stage.rec.start({ mic: false, talk: false }) })
   await page.waitForFunction(() => { const c = window.__stage.conversation(); return c.running && c.scope === 'public' && !!c.sessionId && c.engine === 'airi' })
-  await page.locator('.console .scope-tag').filter({ hasText: '公开记忆' }).waitFor()
+  await page.locator('.console .scope-tag').filter({ hasText: '公开对话' }).waitFor()
   await ownerSays('Recall my private detail', publicReply)
   assert.equal(memoryCalls.length, 3, 'no private prompt while recording')
   assert.ok(publicCalls.length > 0)
@@ -287,7 +292,6 @@ try {
   const startPage = async () => { await page.locator('.scene-switcher > button').click(); await page.locator('.shot-start').click() }
   await startPage()
   await page.locator('.start-page .goal-tile', { hasText: 'AI 来开播' }).locator('.goal-main').click()
-  await page.locator('.status-line .st-tag', { hasText: 'AIRI' }).waitFor()
   await page.locator('.popover.checklist .check', { hasText: '游戏' }).getByRole('button', { name: '去设置', exact: true }).click()
   const live = page.locator('.desktop-live-settings')
   await live.waitFor()
@@ -298,12 +302,13 @@ try {
   await page.getByLabel('游戏画面').selectOption({ label: 'AIRI Rally' })
   // a test message before the start: Twitch's place in the start options (谁在看 = 直播间)
   await page.locator('.console .start-rows').click()
-  const options = page.locator('.popover.start-options')
-  await options.locator('.test-chat summary').click()
+  const options = page.locator('.popover.start-options'), testChat = options.locator('.test-chat')
+  if (!await testChat.evaluate((d) => d.open)) await testChat.locator('summary').click()
   const mic = page.getByRole('button', { name: '按住说话', exact: true })
   // before a start the console has no hold button: the ` key holds to talk
   const holdPrivateCapture = async () => {
     deferredAsr = true; asrStarted = false; asrCancelled = false
+    await page.bringToFront()
     await page.evaluate(() => document.activeElement?.blur())
     await page.keyboard.down('Backquote')
     await page.waitForTimeout(650)
@@ -459,9 +464,72 @@ try {
   await page.waitForFunction(() => window.__stage.conversation().retryAt > 0)
   await page.waitForFunction(() => window.__stage.conversation().lines.some((line) => line.text === 'Still here after the brief outage.'))
   assert.equal(retryCalls, 5)
+  await page.evaluate(() => window.__stage.talk.stop())
+
+  // two AI characters on Desktop AIRI live: 看画面的角色 picks one character for window frames (or 全部 AI 角色 to share)
+  const kaiId = await page.evaluate(() => {
+    const { store, actors } = window.__stage
+    const nana = [...actors.values()][0].item
+    const id = crypto.randomUUID()
+    store.add({
+      ...structuredClone(nana),
+      id,
+      profileId: crypto.randomUUID(),
+      name: 'Rally Kai',
+      cardName: undefined,
+      persona: 'Rally Kai banters about pit strategy.',
+      x: Math.min(1400, nana.x + 240),
+      voice: { ...nana.voice, source: 'api' },
+    })
+    return id
+  })
+  await page.waitForFunction((id) => window.__stage.actors.get(id)?.status === 'ready', kaiId)
+  const openLiveCard = async () => {
+    if (!await page.locator('.live-settings').count()) await page.locator('.status-line .st-tag', { hasText: '直播间' }).click()
+  }
+  const pickRallyWindow = async () => {
+    await openLiveCard()
+    if (!await page.getByLabel('游戏画面').count()) await page.getByRole('button', { name: '选择游戏窗口' }).click()
+    await page.getByLabel('游戏画面').selectOption({ label: 'AIRI Rally' })
+  }
+  await pickRallyWindow()
+  const viewerSelect = page.getByLabel('看画面的角色')
+  await viewerSelect.waitFor()
+  assert.deepEqual(await viewerSelect.locator('option').allInnerTexts(), ['Rally Nana', 'Rally Kai', '全部 AI 角色'])
+  await viewerSelect.selectOption(actorId)
+  await page.locator('.console .start-button', { hasText: '开播' }).click()
+  await page.waitForFunction(() => window.__stage.conversation().running && window.__stage.conversation().engine === 'airi' && !!window.__stage.conversation().sessionId)
+  const multiBefore = turns.length
+  await send('Multi-cast desktop probe: first viewer comment')
+  await until(() => turns.length === multiBefore + 1, 'First multi-cast turn did not run')
+  await page.waitForFunction(() => window.__stage.conversation().waitingAudience)
+  await send('Multi-cast desktop probe: second viewer comment')
+  await until(() => turns.length === multiBefore + 2, 'Second multi-cast turn did not run')
+  await page.waitForFunction(() => window.__stage.conversation().waitingAudience)
+  const pair = [turns[multiBefore], turns[multiBefore + 1]]
+  const nanaTurn = pair.find((t) => String(t.messages[0]?.content).includes('You are "Rally Nana"'))
+  const kaiTurn = pair.find((t) => String(t.messages[0]?.content).includes('You are "Rally Kai"'))
+  assert.ok(nanaTurn && kaiTurn, 'Both AI characters took a turn on Desktop AIRI live')
+  assert.match(String(nanaTurn.messages[0]?.content), /Co-stars sharing the stage: "Rally Kai"/)
+  assert.match(image(nanaTurn) ?? '', /^data:image\/jpeg;base64,/, 'Selected screen viewer receives the window frame')
+  assert.match(String(kaiTurn.messages[0]?.content), /"Rally Nana" is operating the game screen/)
+  assert.equal(image(kaiTurn), undefined, 'Non-viewer co-host skips window frame when sharing is off')
+  await page.evaluate(() => window.__stage.talk.stop())
+  await pickRallyWindow()
+  await page.getByLabel('看画面的角色').selectOption('__all__')
+  await page.locator('.console .start-button', { hasText: '开播' }).click()
+  await page.waitForFunction(() => window.__stage.conversation().running && window.__stage.conversation().engine === 'airi' && !!window.__stage.conversation().sessionId)
+  await send('Multi-cast desktop probe: shared screen turn 1')
+  await until(() => turns.length === multiBefore + 3, 'Shared-vision turn 1 did not run')
+  await page.waitForFunction(() => window.__stage.conversation().waitingAudience)
+  await send('Multi-cast desktop probe: shared screen turn 2')
+  await until(() => turns.length === multiBefore + 4, 'Shared-vision turn 2 did not run')
+  assert.match(image(turns[multiBefore + 2]) ?? '', /^data:image\/jpeg;base64,/, '全部 AI 角色 shares window frames (turn 1)')
+  assert.match(image(turns[multiBefore + 3]) ?? '', /^data:image\/jpeg;base64,/, '全部 AI 角色 shares window frames (turn 2)')
+
   assert.deepEqual(errors, [])
   const result = {
-    artifacts, firstSoundMs, interruptMs: turns[0].closed - interruptAt, imageFrames: 2, liveTurns: turns.length,
+    artifacts, firstSoundMs, interruptMs: turns[0].closed - interruptAt, imageFrames: 2, liveTurns: multiBefore, multiCastTurns: 4,
     voice: process.env.STAGE_TEST_VOICES === '1' ? 'macOS Samantha' : 'fixture PCM',
     memoryRead: true, publicScope: true, publicWhileOutput: true, privateAfterLive: true, privateCaptureCancelled: true,
     manualCaption: true, retryCalls, gameAction: action.name, sparkQuiet: true,

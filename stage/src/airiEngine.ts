@@ -1,22 +1,20 @@
-import type { Conversation, Message, Provider } from '../../vendor/airi-core/core.mjs'
+import type { Conversation, Provider } from '../../vendor/airi-core/core.mjs'
 import type { ModelConfig } from './brain'
-import type { Line } from './core/lines'
 import { eventText, type ExternalActionDecision, type ExternalActionRequest, type ExternalEvent } from './externalEvents'
 import type { MemoryRecord, MemoryScope } from './memory'
-import type { ReactionCue } from './reactions'
 import type { CharacterItem, Talk } from './scene'
 import type { AiriGameFrame, AiriGameMessage } from '../../protocol/src/airiGame'
 import { aiFetch, failed, isTooLong, LIVLIV } from './brain'
 import { trimCall } from './brains/trimCall'
-import { firstSeen, historyText, windowStart } from './brains/airiHistory'
+import { priorMessages, type AiriSentence, type AiriTurn } from './brains/airiTurn'
 import { airiSystemPrompt, MAX_REQUESTS, memoryBody, memoryIndexOf } from './brains/airiMemory'
 import { memoryBrief } from './brains/memoryBrief'
-import { airiIdentity, personaOf, type PersonaSpec } from './brains/persona'
+import { airiCastPrompt, airiIdentity, airiIdentityWithCast, type AiriStageCast } from './brains/persona'
 import { readableModelError } from './brains/modelErrors'
-import { parseAiriMarkers } from './airiMarkers'
+import { parseAiriMarkers, type AiriMarkerCue } from './airiMarkers'
 import { tr } from './i18n'
 
-export type AiriSentence = { text: string; cue?: ReactionCue }
+export { priorMessages, type AiriSentence, type AiriTurn }
 
 export function airiGameText(message: AiriGameMessage) {
   const text = message.args ? tr(message.text, ...message.args) : message.text
@@ -37,27 +35,10 @@ function loadCore(): Promise<Core> {
   g.__zod_globalConfig = { ...g.__zod_globalConfig, jitless: true }
   return import('../../vendor/airi-core/core.mjs')
 }
-export type AiriTurn = {
-  sessionId: string
-  scope: MemoryScope
-  actor: CharacterItem
-  /** who the character is for this turn (brains/persona.ts); its card in the turn's language and scope when left out */
-  persona?: PersonaSpec
-  model: ModelConfig
-  lines: Line[]
-  /** memories: the ones picked for the turn, most recent first; memoryCount: how many there are in all */
-  context: { topic: string; game?: string; summary?: string; memories: MemoryRecord[]; memoryCount?: number }
-  input: string
-  language: Talk['language']
-  event?: ExternalEvent
-  frame?: Frame
-  allowBatch?: boolean
-  signal: AbortSignal
-  verifyMemory(): Promise<void>
-}
 
 /** who the character is, as AIRI's runtime is told (brains/persona.ts; test/prompts.mjs pins it word for word) */
-export const identity = (actor: CharacterItem, language: Talk['language'], scope: MemoryScope) => airiIdentity(personaOf(actor, language, scope))
+export const identity = (actor: CharacterItem, language: Talk['language'], scope: MemoryScope, cast?: AiriStageCast) =>
+  airiIdentityWithCast(actor, language, scope, cast)
 
 async function batchAsStream(response: Response, model: string) {
   const completion = await response.json()
@@ -166,14 +147,14 @@ function provider(config: ModelConfig, signal: AbortSignal, options: {
 
 function spoken(core: Core, signal: AbortSignal, output: ReadableStreamDefaultController<AiriSentence>) {
   const segmenter = new core.MarkdownSegmenter()
-  let cue: ReactionCue | undefined
+  let cue: AiriMarkerCue | undefined
   const emit = (parts: string[]) => {
     if (signal.aborted) return
     for (const part of parts) {
       const text = part.trim()
       if (!text) continue
       output.enqueue({ text, cue })
-      cue = cue?.feeling ? { at: 0, feeling: cue.feeling, strength: cue.strength } : undefined
+      cue = cue?.feeling || cue?.target ? { at: 0, ...(cue.feeling ? { feeling: cue.feeling, strength: cue.strength } : {}), ...(cue.target ? { target: cue.target } : {}) } : undefined
     }
   }
   return {
@@ -186,18 +167,6 @@ function spoken(core: Core, signal: AbortSignal, output: ReadableStreamDefaultCo
     },
     end: () => emit(segmenter.end()),
   }
-}
-
-/** the conversation as AIRI's history (brains/airiHistory.ts): a window trimmed a step at a time, each user line with the
- *  time Stage first passed it on, an event line cut short */
-function priorMessages(turn: AiriTurn): Message[] {
-  const lines = turn.lines.filter((line) => !line.cut && (line.human || line.who === turn.actor.id))
-  return lines.slice(windowStart(lines.length)).map((line) => ({
-    id: line.id,
-    role: line.human ? 'user' : 'assistant',
-    content: line.human ? line.name + ': ' + historyText(line) : line.text,
-    ...(line.human ? { createdAt: firstSeen(line.id) } : {}),
-  }) as Message)
 }
 
 function addFrame(conversation: Conversation, frame: Frame | undefined): Conversation {
@@ -273,8 +242,10 @@ export function streamAiriReply(turn: AiriTurn): ReadableStream<AiriSentence> {
         const core = await loadCore()
         signal.throwIfAborted()
         const speech = spoken(core, signal, output)
-        // the persona, once for this turn
-        const who = turn.persona ? airiIdentity(turn.persona) : identity(turn.actor, turn.language, turn.scope)
+        // the persona (and co-star stage brief when sharing the stage), once for this turn
+        const baseWho = turn.persona ? airiIdentity(turn.persona) : identity(turn.actor, turn.language, turn.scope)
+        const stageBrief = airiCastPrompt(turn.actor, turn.cast)
+        const who = stageBrief ? baseWho + '\n' + stageBrief : baseWho
         if (turn.event) {
           await notify(core, turn, turn.event, signal, speech, who)
         } else {

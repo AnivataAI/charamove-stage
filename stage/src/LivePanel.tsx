@@ -74,7 +74,7 @@ export function LivePanel({ onClose }: { onClose: () => void }) {
         <option value="minecraft">Minecraft / Fabric</option>
         <option value="factorio">Factorio / Autorio</option>
       </select></label>}
-      {needsAiri && !compatibleModel && <p className="hint">{tr('内置 AIRI 需要一个本地 AI 角色和流式模型接口')}</p>}
+      {needsAiri && !compatibleModel && <p className="hint">{tr('内置 AIRI 需要本地 AI 角色和流式模型接口')}</p>}
       {game === 'minecraft' && <div>
         <p className="hint">{tr('先启动 Airicraft 并进入 Minecraft 世界。')}</p>
         <label className="switch"><span>{tr('发送 Minecraft 画面给模型')}</span><input type="checkbox" checked={setup.minecraftVision} onChange={(e) => liveSetup.set({ minecraftVision: e.target.checked, ...(e.target.checked ? { windowId: '' } : {}) })} /><i /></label>
@@ -96,6 +96,22 @@ export function LivePanel({ onClose }: { onClose: () => void }) {
         </select></label> : null}
         {setup.windowId && <p className="hint">{tr('回应时会把所选窗口的一帧画面发给当前模型。')}</p>}
         {visionError && <p className="hint error" role="alert">{visionError}</p>}
+      </div>}
+      {compatibleModel && cast.length > 1 && (game !== 'window' || !!setup.windowId) && <div>
+        <label className="field"><span>{tr(game !== 'window' ? '操作游戏的角色' : '看画面的角色')}</span>
+          <select aria-label={tr(game !== 'window' ? '操作游戏的角色' : '看画面的角色')}
+            value={game === 'window' && setup.shareVision ? '__all__' : (cast.some((c) => c.id === setup.actorId) ? (setup.actorId ?? '') : cast[0]?.id ?? '')}
+            onChange={(e) => e.target.value === '__all__'
+              ? liveSetup.set({ actorId: '', shareVision: true })
+              : liveSetup.set({ actorId: e.target.value, ...(game === 'window' ? { shareVision: false } : {}) })}>
+            {cast.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {game === 'window' && <option value="__all__">{tr('全部 AI 角色')}</option>}
+          </select>
+        </label>
+        {game !== 'window' && (setup.windowId || (game === 'minecraft' && setup.minecraftVision)) && (
+          <label className="switch"><span>{tr('同台角色共享游戏画面')}</span>
+            <input type="checkbox" checked={!!setup.shareVision} onChange={(e) => liveSetup.set({ shareVision: e.target.checked })} /><i /></label>
+        )}
       </div>}
     </section>}
     {state.running && !active && <p className="hint">{tr('请先停止当前会话')}</p>}

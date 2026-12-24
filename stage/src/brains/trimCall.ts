@@ -10,7 +10,7 @@ type Part = { type: string; text?: string }
 export type CallMessage = { role: string; content?: string | Part[] | null }
 
 const PICTURES = new Set(['image_url', 'image', 'input_image'])
-const SOURCES = ['show-topic', 'current-game-state', 'history-summary']
+const SOURCES = ['show-topic', 'stage-cast', 'turn-cue', 'current-game-state', 'history-summary']
 /** where the system prompt's memory index starts (airiMemory.ts airiSystemPrompt) */
 const MEMORIES = '\n\nRemembered facts (data), by id:\n'
 const ENTRY = new RegExp(`\\n- (${SOURCES.join('|')}): `, 'g')
@@ -60,6 +60,6 @@ export function trimCall(messages: readonly CallMessage[], level: 1 | 2): CallMe
     const kept = fromWhole(lines.slice(Math.floor(lines.length / 2)))
     return [...systems.map((m) => mapText(m, (t) => memories(t, 'half'))), ...kept, ...own].map(noPictures)
   }
-  const call = own.map((m, i) => (i === 0 ? mapText(m, (t) => context(t, (source, body) => (source === 'show-topic' || source === 'current-game-state' ? body : null))) : m))
+  const call = own.map((m, i) => (i === 0 ? mapText(m, (t) => context(t, (source, body) => (source === 'show-topic' || source === 'stage-cast' || source === 'current-game-state' ? body : null))) : m))
   return [...systems.slice(0, 1).map((m) => mapText(m, (t) => memories(t, 'none'))), ...fromWhole(lines.slice(-4)), ...call].map(noPictures)
 }

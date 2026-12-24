@@ -16,14 +16,16 @@ import { participants, store, uid, type CharacterItem } from '../scene'
 import { sessionRoute } from '../voiceApi'
 import type { Line } from '../core/lines'
 import { brainEngine, type Engine, type TurnRequest, type Utterance } from '../brains/engines'
+import { airiMemoryLimit } from '../brains/engines/airi'
 import { personaOf } from '../brains/persona'
+import { hasAiriActor, seesAiriVision } from './airiBinding'
 import { counted, GenerationLimit, spend, spent, turnLimit as linesFor } from './budget'
 import { castKey, NeedModel, played, TURN_INTERRUPTED, voices, VoiceFailed } from './context'
 import { holds, inbox, someViewer, speechHeld, wake, YOURS } from './inbox'
 import { checkMemory, memoryIdsOf } from './memoryGate'
 import { across } from './order'
 import { byOrder, pick, picked } from './speakers'
-import { cut, deliver, takeCutting, tellSpeech, type LineSpeech } from './performance'
+import { cut, deliver, isCutting, takeCutting, tellSpeech, type LineSpeech } from './performance'
 import { current, type Run } from './run'
 import { conversation, set } from './state'
 import { untilFree, waitWhile } from './wake'
@@ -47,7 +49,7 @@ function castFor(me: CharacterItem): TurnRequest['cast'] {
 }
 
 /** a turn as every engine is asked it: the speaker and its card, the cast, what it answers from, how to answer */
-function turnRequest(me: CharacterItem, cast: TurnRequest['cast'], context: Pick<TurnRequest['context'], 'lines' | 'summary' | 'memories' | 'memoryCount' | 'viewer' | 'event' | 'replyToOwner' | 'game' | 'frame'>,
+function turnRequest(me: CharacterItem, cast: TurnRequest['cast'], context: Pick<TurnRequest['context'], 'lines' | 'summary' | 'memories' | 'memoryCount' | 'viewer' | 'event' | 'replyToOwner' | 'game' | 'frame' | 'gameLead' | 'seesScreen'>,
   constraints: Pick<TurnRequest['constraints'], 'cutIn' | 'allowBatch' | 'verifyMemory'>): TurnRequest {
   const s = store.get(), { sessionId, scope, mode } = conversation()
   return {
@@ -131,6 +133,7 @@ export function dropAhead(run: Run | null) {
 }
 
 function makeAhead(run: Run) {
+  if (engineNow(run).caps.stream) return
   const t = store.get().talk, last = conversation().lines.at(-1)
   if (conversation().mode !== 'conversation' || run.ahead || current() !== run || run.single || !last || inbox.has(YOURS) || conversation().turns >= turnLimit()) return
   const cfg = brainOf(run)
@@ -167,34 +170,46 @@ function addViewer(chat: Chat | null | undefined) {
   set({ lines: [...conversation().lines, { id: chat.id, who: 'audience', name: tr("弹幕 · {0}", chat.user), text: chat.text, emotion: 'neutral', action: 'none', to: null, human: true, audience: true }] })
 }
 
-/** a turn on an engine that streams (AIRI, bound to one character): its reply comes a sentence at a time, each voiced
- *  and said as it comes (the next made ready while one plays); it sees the game's frame or the window when it can */
+/** a turn on an engine that streams (AIRI, for one or more local AI characters): its reply comes a sentence at a time,
+ *  each voiced and said as it comes (the next made ready while one plays); the primary player (or everyone, when shared)
+ *  sees the game's frame or the window */
 async function streamedTurn(run: Run, me: CharacterItem, chat: Chat | null | undefined, replyToOwner: boolean, signal: AbortSignal, onStart: () => void, onEnd: (cancelled: boolean) => void) {
   const airi = run.airi, engine = engineNow(run)
   const actor = actors.get(me.id), profile = me.profileId ?? me.id
-  const { sessionId, scope } = conversation(), windowId = airi?.windowId, event = run.event
-  if (!airi || airi.actorId !== me.id || !sessionId || actor?.status !== 'ready' || run.boundProfiles !== castKey()) throw new Error(tr('参与角色已改变，请重新开始会话'))
-  if (spent(conversation())) throw new GenerationLimit()
+  const { sessionId, scope, mode } = conversation(), windowId = airi?.windowId, event = run.event
+  if (!airi || !hasAiriActor(airi, me.id) || !sessionId || actor?.status !== 'ready' || run.boundProfiles !== castKey()) throw new Error(tr('参与角色已改变，请重新开始会话'))
+  if (mode !== 'conversation' && spent(conversation())) throw new GenerationLimit()
+  const cast = castFor(me)
+  const cutIn = takeCutting()
+  const viewer = chat === undefined ? (mode === 'conversation' && scope === 'public' ? someViewer() : null) : chat
   const context = await chatHistory.context(profile, conversation().lines, scope)
   const verifyMemory = async () => {
     await checkMemory(memory, profile, scope, context.revision)
     signal.throwIfAborted()
   }
   signal.throwIfAborted()
-  const snapshot = engine.caps.tools && airi.game ? await desktop?.airiGame?.snapshot(airi.game.id, true) : undefined
+  const wantVision = seesAiriVision(airi, me.id)
+  const snapshot = engine.caps.tools && airi.game ? await desktop?.airiGame?.snapshot(airi.game.id, wantVision) : undefined
   signal.throwIfAborted()
-  const frame = snapshot?.frame ?? (engine.caps.vision && windowId ? await desktop?.vision?.frame(windowId) : undefined)
+  const frame = wantVision ? (snapshot?.frame ?? (engine.caps.vision && windowId ? await desktop?.vision?.frame(windowId) : undefined)) : undefined
   signal.throwIfAborted()
-  if (windowId && !frame) throw new Error(tr('游戏窗口已关闭或屏幕录制权限不可用'))
-  const memories = engine.caps.memories ? context.memories.slice(0, engine.caps.memories) : context.memories
+  if (wantVision && windowId && !frame) throw new Error(tr('游戏窗口已关闭或屏幕录制权限不可用'))
+  const memoryCap = engine.id === 'airi' ? airiMemoryLimit(1 + cast.others.length) : engine.caps.memories
+  const memories = memoryCap ? context.memories.slice(0, memoryCap) : context.memories
   const memoryIds = memoryIdsOf({ ...context, memories })
   const textOnly = run.liveOptions?.textOnly === true
-  set(counted(conversation()))
-  addViewer(chat)
-  const request = turnRequest(me, castFor(me), {
-    lines: context.lines, summary: context.summary, memories, memoryCount: context.memories.length, viewer: chat ? { id: chat.id, user: chat.user, text: chat.text } : null, event: event ?? undefined, replyToOwner,
+  const hasScreen = !!(airi.game || windowId)
+  const gameLead = hasScreen && cast.others.length > 0
+    ? (me.id === airi.actorId ? me.name : cast.others.find((c) => c.id === airi.actorId)?.name)
+    : undefined
+  if (mode !== 'conversation') set(counted(conversation()))
+  addViewer(viewer)
+  const request = turnRequest(me, cast, {
+    lines: context.lines, summary: context.summary, memories, memoryCount: context.memories.length,
+    viewer: viewer ? { id: viewer.id, user: viewer.user, text: viewer.text } : null, event: event ?? undefined, replyToOwner,
     game: snapshot?.state, ...(frame ? { frame } : {}),
-  }, { cutIn: false, allowBatch: !airi.game && !windowId, verifyMemory })
+    ...(gameLead ? { gameLead, seesScreen: wantVision } : {}),
+  }, { cutIn, allowBatch: !airi.game && !(wantVision && windowId), verifyMemory })
   const answer = replyOf(engine, request, signal)
   const speech: LineSpeech = {
     final: false, onStart, onEnd,
@@ -212,7 +227,10 @@ async function streamedTurn(run: Run, me: CharacterItem, chat: Chat | null | und
     signal.throwIfAborted()
     silentOrHeard(me, take, aloud)
     return take
-  }, (line, take) => deliver({ id: uid(), who: me.id, name: me.name, ...line, memoryIds, memoryRevision: context.revision }, me, signal, take, speech, run.lineAhead),
+  }, async (line, take) => {
+    await deliver({ id: uid(), who: me.id, name: me.name, ...line, memoryIds, memoryRevision: context.revision }, me, signal, take, speech, run.lineAhead)
+    return !isCutting()
+  },
   () => set({ thinking: null, turns: conversation().turns + 1 }))
   if (!said && event?.reply !== 'maybe') throw new Error(tr('模型没有返回可播放的回复'))
 }

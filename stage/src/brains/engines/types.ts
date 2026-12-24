@@ -39,6 +39,9 @@ export type TurnRequest = {
     /** a game's state, and what the engine sees (a frame of the game or the window) */
     game?: string
     frame?: AiriGameFrame
+    /** in a multi-character live session with a game or window: who operates the game, and whether this speaker receives the frame */
+    gameLead?: string
+    seesScreen?: boolean
   }
   /** how to answer */
   constraints: {
