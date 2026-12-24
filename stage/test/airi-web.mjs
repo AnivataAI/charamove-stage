@@ -78,7 +78,7 @@ try {
     if (url.origin === origin && path === '/api/me') return route.fulfill({ json: { signed_in: true, email: 'member@example.test', points: 100, plan: 'free' } })
     if (url.origin === origin && path === '/api/stage/v1/chat/completions') {
       const body = req.postDataJSON()
-      asked.push({ where: 'livliv', stream: !!body.stream, body })
+      asked.push({ where: 'livliv', stream: !!body.stream, body, at: Date.now() })
       if (refuse) return route.fulfill({ status: refuse, json: { detail: '聊天功能仅面向年满 18 周岁的用户' } })
       return route.fulfill(reply(body))
     }
@@ -132,6 +132,7 @@ try {
   assert.ok(said.length >= 4 && said.every((s) => s.stage === true && s.line), 'voiced by livliv.ai, as Stage\'s, by the line: ' + JSON.stringify(said))
   const lines = new Set(said.map((s) => s.line))
   assert.equal(lines.size, 2, 'two replies (the opening and the answer), each one line however many sentences: ' + JSON.stringify([...lines]))
+  assert.ok(asked.every((a) => !/Co-stars sharing the stage/.test(JSON.stringify(a.body.messages[0]))), 'one AI character is told of no co-stars, also once you have spoken')
 
   // an output comes on (a recording) in a private AIRI chat: the next turn is public, with public memories only
   await page.evaluate(async () => {
@@ -183,6 +184,8 @@ try {
     talk.stop(); await talk.newChat()
     store.setTalk({ goal: 'conversation', audience: 'me', order: 'round' })
     talk.setLimit(2); talk.start()
+    window.__spoken = []; let who = null
+    window.__stage.onConv(() => { const now = window.__stage.conversation().speaking?.name ?? null; if (now !== who) window.__spoken.push({ at: Date.now(), who: who = now }) })
   })
   await page.waitForFunction(() => window.__stage.conversation().running && window.__stage.conversation().engine === 'airi')
   await page.waitForFunction(() => !window.__stage.conversation().running && window.__stage.conversation().turns >= 2, null, { timeout: testTimeout(60000) })
@@ -196,6 +199,9 @@ try {
   assert.ok(secondMem.test(system(asked[1])) && !firstMem.test(system(asked[1])), 'turn 2 carries only speaker 2\'s memory')
   assert.ok(JSON.stringify(asked[1].body.messages.at(-1)).includes(`${firstName}:`), 'turn 2 hears speaker 1\'s line attributed by name')
   assert.equal(new Set(said.map((s) => s.line)).size, 2, 'two replies across two characters, each billed/voiced as one line')
+  // the second turn is asked while the first is still said, so the stage doesn't fall silent for a model's answer
+  const turned = await page.evaluate((first) => { const s = window.__spoken, next = s.findIndex((x) => x.who && x.who !== first); return s.slice(0, next).findLast((x) => x.who === null).at }, firstName)
+  assert.ok(asked[1].at < turned, `turn 2 asked ${turned - asked[1].at} ms before turn 1 ended`)
   await page.evaluate(() => {
     const { store } = window.__stage
     store.get().items.filter((i) => i.kind === 'character').forEach((c, i) => { if (i) store.patch(c.id, { lines: 'none' }) })

@@ -105,9 +105,9 @@ export type AiriStageCast = {
 }
 
 /** Multi-character stage awareness and chemistry rules appended to AIRI's identity only when sharing the stage with
- *  co-stars or human performers (single-character identity stays byte-for-byte unchanged). */
+ *  another AI character (a single character's identity stays byte-for-byte unchanged, whoever talks with it). */
 export function airiCastPrompt(me: Pick<CharacterItem, 'id' | 'name' | 'tagline' | 'length'>, cast?: AiriStageCast): string {
-  if (!cast || (!cast.others.length && !cast.humans.length)) return ''
+  if (!cast?.others.length) return ''
   const coStars = [
     ...cast.others.map((other) => {
       const brief = named(other, (other.tagline ?? other.persona.slice(0, 80)).replace(/\s+/g, ' ').trim())

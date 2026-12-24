@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { parseAiriMarkers } from '../src/airiMarkers'
 import { AIRI_MEMORIES, AIRI_MULTI_MEMORIES, airiMemoryLimit, airiUtterance, buildAiriTurn as airiTurnOf, priorMessages } from '../src/brains/airiTurn'
 import { once, type Engine, type TurnRequest } from '../src/brains/engines/types'
-import { airiIdentityWithCast as identity, personaOf } from '../src/brains/persona'
+import { airiCastPrompt, airiIdentityWithCast as identity, personaOf } from '../src/brains/persona'
 import type { Line } from '../src/core/lines'
 import type { ModelConfig } from '../src/brain'
 import type { CharacterItem, Talk } from '../src/scene'
@@ -13,6 +13,7 @@ import type { ConvState } from '../src/sessions/state'
 import { spend } from '../src/sessions/budget'
 import { setChance } from '../src/sessions/chance'
 import { clock, setClock } from '../src/sessions/clock'
+import { nextSpeaker } from '../src/sessions/order'
 import { Inbox } from '../src/sessions/queue'
 import { current, order, Run } from '../src/sessions/run'
 import { handOver, runSession, type Env } from '../src/sessions/runner'
@@ -125,6 +126,37 @@ test('airiUtterance resolves explicit and inferred look, turn handoff (to) and a
   assert.equal(u3.to, 'Kai')
   assert.equal(u3.listeners?.[0]?.who, 'kai')
   assert.equal(u3.listeners?.[0]?.cue.action, 'tilt')
+})
+
+test('one AI character is asked as before, also once you have spoken: no cast block, the same inputs', () => {
+  const mine = line('l1', 'me', '我', '你好', { human: true }), reply = line('l2', 'nana', 'Nana', '你好呀。')
+  const solo = (lines: Line[], over: Partial<TurnRequest['context']> = {}) => {
+    const request = makeRequest(nana, [], lines, { mode: 'chat', ...over })
+    return airiTurnOf({ ...request, cast: { ...request.cast, humans: ['我'] } }, model)
+  }
+  assert.equal(solo([mine], { replyToOwner: true }).cast, undefined)
+  assert.equal(airiCastPrompt(nana, { others: [], humans: ['我'], layout: ['Nana'], role: null }), '')
+  assert.equal(solo([mine], { replyToOwner: true }).input, '你好')
+  assert.equal(solo([mine, reply]).input, 'Start a short conversation with the user.')
+  assert.deepEqual(solo([mine]).lines.map((l) => l.id), ['l1'], 'a line of yours no turn answers stays in the history')
+  assert.equal(solo([mine, reply], { mode: 'live' }).input, 'The livestream is quiet. Start a short conversation about the show.')
+})
+
+test('a handover marked on the first sentence holds to the end of the turn: the one asked speaks next', () => {
+  const request = makeRequest(nana, [kai, sena], []), state = { listenerReacted: false }
+  const [cue] = parseAiriMarkers('<|ACT {"emotion":"happy","to":"Sena"}|>x').cues
+  const said = [airiUtterance({ text: '这个我想听听别人怎么说。', cue }, request, state), airiUtterance({ text: '我先说到这里。' }, request, state)]
+  assert.deepEqual(said.map((u) => u.to), ['Sena', 'Sena'])
+  const lines = said.map((u, i) => line(String(i), 'nana', 'Nana', u.text, { to: u.to }))
+  assert.equal(nextSpeaker({ order: 'free', host: null }, [nana, kai, sena], { lines, lastTurn: 'nana', skipped: null, forced: null }, () => 0)?.id, 'sena')
+  assert.equal(airiUtterance({ text: 'Kai，你先来？' }, request, state).to, 'Kai', 'a later one takes over')
+  assert.equal(airiUtterance({ text: '我先说到这里。' }, request).to, null, 'the next turn starts with none')
+})
+
+test('an event\'s turn keeps what a co-star just said in its history: nothing else carries it', () => {
+  const lines = [line('e1', 'external:minecraft', 'minecraft', '天黑了', { human: true, audience: true }), line('l1', 'nana', 'Nana', '我去找床。')]
+  const turn = airiTurnOf(makeRequest(kai, [nana], lines, { mode: 'live', event: { id: 'e1', source: 'minecraft', message: '天黑了', reply: 'always' } }), model)
+  assert.deepEqual(priorMessages(turn).map((m) => m.content), ['minecraft: 天黑了', 'Nana: 我去找床。'])
 })
 
 test('multi-character AIRI chatPolicy: an addressed co-star follows up once before waiting for the user', async () => {

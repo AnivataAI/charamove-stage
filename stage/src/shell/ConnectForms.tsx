@@ -4,7 +4,7 @@ import { PRODUCT } from '../core/product'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, LoaderCircle, Lock, Play, RefreshCw } from 'lucide-react'
 import { getLocale, tr } from '../i18n'
-import { brainReady, clearBrainKey, listModels, previousModelConfig, providerOf, PROVIDERS, PROVIDERS_HERE, saveOwnModel, testModel, useBrainConfig, type ModelConfig } from '../brain'
+import { brainReady, clearBrainKey, listModels, previousModelConfig, providerOf, PROVIDERS, PROVIDERS_HERE, saveOwnModel, setAiri, testModel, useBrainConfig, useLivLiv, type ModelConfig } from '../brain'
 import { talk } from '../conversation'
 import { testAiriModel } from '../airiEngine'
 import { chooseEngine } from '../brains/select'
@@ -28,7 +28,7 @@ const KeyHint = () => <p className="hint key-hint">{tr(features.shell ? '密钥�
  *  it, where it may start. onPick: what is chosen now, saved or not. Saved while livliv.ai gives the text, it is kept
  *  for when that is off */
 export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesktop, noDemo }: { forStart?: boolean; own?: boolean; done?: () => void; demoDone?: () => void; onPick?: (kind: 'demo' | 'openai') => void; onAccount: () => void; onContinue?: () => void; onDesktop?: () => void; noDemo?: boolean }) {
-  const cur = useBrainConfig(), { scene } = useScene()
+  const cur = useBrainConfig(), { scene } = useScene(), livlivText = useLivLiv().text
   const demoAvailable = demoFor(participants(scene))?.script.template === 'trio'
   // the demo is its own row above the services (三人聊天演示 · 看演示): the form is always a model of one's own
   const [demo, setDemo] = useState(false)
@@ -37,7 +37,7 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
     if (previousModelConfig().provider) return previousModelConfig()
     // none chosen yet: Bailian for Chinese, OpenAI for the other languages
     const q = (!getLocale().startsWith('zh') && PROVIDERS_HERE.find((x) => x.id === 'openai')) || PROVIDERS_HERE[0]
-    return { kind: 'openai', provider: q.id, base: q.base, key: '', model: q.defaultModel ?? '' }
+    return { kind: 'openai', provider: q.id, base: q.base, key: '', model: q.defaultModel ?? '', ...(previousModelConfig().airi === false ? { airi: false } : {}) }
   })
   const [models, setModels] = useState<string[]>([])
   const [st, setSt] = useState<{ busy?: 'list' | 'test' | 'demo'; ok?: number; batch?: boolean; err?: string }>({})
@@ -45,6 +45,8 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
   const fetchedFor = useRef('')
   useEffect(() => () => { request.current?.abort() }, [])
   const change = (patch: Partial<ModelConfig>) => { request.current?.abort(); request.current = null; setSt({}); setModels([]); setD((value) => ({ ...value, ...patch })) }
+  // livliv.ai's text has no 保存 of its own: with it on, the switch counts at once
+  const preferAiri = (on: boolean) => { change({ airi: on }); if (livlivText) setAiri(on) }
   const p = providerOf(d)
   const choose = (id: string) => {
     request.current?.abort(); request.current = null; fetchedFor.current = ''
@@ -137,8 +139,8 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
       </label>
       {/* AIRI runs in the desktop app and on any web page (chat and conversation there); on the web fold the switch under 高级选项 */}
       {features.vision || !features.airi
-        ? <label className="switch"><span>{tr('会话优先使用 AIRI')}{!features.airi && <span className="desk-tag">{tr('桌面版')}</span>}</span><input type="checkbox" disabled={!features.airi} checked={features.airi && d.airi !== false} onChange={(e) => change({ airi: e.target.checked })} /><i /></label>
-        : <details className="advanced-options"><summary>{tr('高级选项')}</summary><label className="switch"><span>{tr('会话优先使用 AIRI')}</span><input type="checkbox" checked={d.airi !== false} onChange={(e) => change({ airi: e.target.checked })} /><i /></label></details>}
+        ? <label className="switch"><span>{tr('会话优先使用 AIRI')}{!features.airi && <span className="desk-tag">{tr('桌面版')}</span>}</span><input type="checkbox" disabled={!features.airi} checked={features.airi && d.airi !== false} onChange={(e) => preferAiri(e.target.checked)} /><i /></label>
+        : <details className="advanced-options"><summary>{tr('高级选项')}</summary><label className="switch"><span>{tr('会话优先使用 AIRI')}</span><input type="checkbox" checked={d.airi !== false} onChange={(e) => preferAiri(e.target.checked)} /><i /></label></details>}
     </>}
     {st.err && <p className="hint error" role="alert">{st.err}</p>}
     {st.batch && <p className="hint" role="status">{tr('可以聊天，连接游戏或发送画面需要流式输出。')}</p>}

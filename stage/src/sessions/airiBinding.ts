@@ -32,7 +32,8 @@ export function bindAiri(
   const offCast = store.subscribe(() => {
     if (current() !== run || run.signal.aborted) return
     const cast = participants(store.get()).filter((character) => character.lines === 'ai')
-    if (cast.length === actorIds.length && cast.every((c, i) => !c.remote && c.id === actorIds[i] && c.name === names.get(c.id)) && run.boundProfiles === castKey()) return
+    // the same characters in any order: bringing one to the front moves it in the list
+    if (cast.length === actorIds.length && cast.every((c) => !c.remote && c.name === names.get(c.id)) && run.boundProfiles === castKey()) return
     run.controller.abort()
     set({ ended: tr('角色已切换，本次 AIRI 会话已停止') })
   })
@@ -53,11 +54,13 @@ export function preferredAiriForChat(config: ReturnType<typeof loadBrainConfig>,
   return model && actor ? { model, cast, actor } : null
 }
 
-/** a conversation among characters (对谈) on AIRI, when the model is ready and the one rule says so */
+/** a conversation among characters (对谈) on AIRI, when two AI characters or more are in it, the model is ready and the
+ *  one rule says so. One alone, or with characters you play, talks on the standard engine as before */
 export function preferredAiriForDuet(config: ReturnType<typeof loadBrainConfig>) {
   if (!brainReady(config)) return null
   const cast = participants(store.get()).filter((character) => character.lines === 'ai')
+  if (cast.length < 2) return null
   const choice = chooseEngine(config, cast, { kind: 'conversation' }, features)
   const model = choice.engine === 'airi' ? modelOf(config) : null
-  return model && cast.length ? { model, cast } : null
+  return model ? { model, cast } : null
 }

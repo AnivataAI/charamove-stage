@@ -26,7 +26,7 @@ export type AiriTurn = {
   actor: CharacterItem
   /** who the character is for this turn (brains/persona.ts); its card in the turn's language and scope when left out */
   persona?: PersonaSpec
-  /** co-stars and stage roles when two or more participants share the stage */
+  /** co-stars and stage roles when two or more AI characters share the stage */
   cast?: AiriStageCast
   model: ModelConfig
   lines: Line[]
@@ -89,7 +89,7 @@ function cleanSpokenText(raw: string, speakerName: string): string {
 export function airiUtterance(
   { text: rawText, cue }: AiriSentence,
   request: Pick<TurnRequest, 'speaker' | 'cast'>,
-  state: { listenerReacted: boolean } = { listenerReacted: false },
+  state: { listenerReacted: boolean; to?: string } = { listenerReacted: false },
 ): Utterance {
   const text = request.cast.others.length > 0 ? cleanSpokenText(rawText, request.speaker.name) : rawText
   const stageNames = [...request.cast.others.map((c) => c.name), ...request.cast.humans]
@@ -99,7 +99,10 @@ export function airiUtterance(
   const look = explicitLook ?? cue?.look ?? soloMention ?? undefined
   const explicitTo = matchStageName(cue?.to, stageNames)
   const inferredTo = !explicitTo && soloMention && (request.cast.role === 'host' || ADDRESS_QUESTION.test(text)) ? soloMention : null
-  const to = explicitTo ?? inferredTo
+  // whom a turn hands over to holds for the rest of it: AIRI marks it on the sentence it falls on, often the first, and
+  // the turn after it goes by the last line (sessions/order.ts, policies/chat.ts)
+  const to = explicitTo ?? inferredTo ?? state.to ?? null
+  if (to) state.to = to
   const emotion = asEmotion(cue?.feeling)
   const eligible = request.cast.others.filter((c): c is CharacterItem =>
     c.lines === 'ai' && !c.remote && !c.hidden && c.reactions?.listen !== false && c.reactions?.enabled !== false,
@@ -136,6 +139,8 @@ export function airiUtterance(
 
 /** builds what this turn responds to and which lines were consumed as the turn's immediate input */
 export function resolveAiriTurnInput({ speaker, cast, context, constraints }: TurnRequest): { input: string; excluded: Set<string> } {
+  // an event is answered from the show's context, which has no input beside it (airiEngine.ts notify): every line stays
+  if (context.event) return { input: '', excluded: new Set() }
   const viewer = context.viewer
   if (viewer) {
     if (viewer.id) firstSeen(viewer.id)
@@ -147,6 +152,11 @@ export function resolveAiriTurnInput({ speaker, cast, context, constraints }: Tu
     firstSeen(latest.id)
     const namedHuman = cast.others.length > 0 && latest.who !== 'me' ? `${latest.name}: ${latest.text}` : latest.text
     return { input: namedHuman, excluded: new Set([latest.id]) }
+  }
+  // one AI character: asked as it was before several could share the stage
+  if (!cast.others.length) return {
+    input: context.mode === 'live' ? 'The livestream is quiet. Start a short conversation about the show.' : 'Start a short conversation with the user.',
+    excluded: new Set(),
   }
   const last = active.at(-1)
   if (last && (last.human || last.who !== speaker.id)) {
@@ -163,27 +173,21 @@ export function resolveAiriTurnInput({ speaker, cast, context, constraints }: Tu
     const cutSpeaker = context.lines.findLast((line) => line.cut && !line.human && line.who !== speaker.id)
     if (cutSpeaker) return { input: `${cutSpeaker.name} was speaking—cut in briefly and make your point.`, excluded: new Set() }
   }
-  if (cast.others.length > 0) {
-    const coStars = cast.others.map((other) => other.name).join(', ')
-    if (active.length > 0) {
-      return {
-        input: context.mode === 'live'
-          ? `The chat is quiet. Pull ${coStars} into a fresh angle on the show without repeating yourself.`
-          : `Continue naturally with a fresh angle for ${coStars} without repeating yourself.`,
-        excluded: new Set(),
-      }
-    }
+  const coStars = cast.others.map((other) => other.name).join(', ')
+  if (active.length > 0) {
     return {
       input: context.mode === 'live'
-        ? `The livestream is starting. Kick off lively co-host banter with ${coStars}${context.topic ? ' about the topic.' : ' about the show.'}`
-        : context.mode === 'conversation'
-          ? `Open a lively conversation with ${coStars}${context.topic ? ' about the topic.' : '.'}`
-          : `Start a short, lively conversation with the user and ${coStars}.`,
+        ? `The chat is quiet. Pull ${coStars} into a fresh angle on the show without repeating yourself.`
+        : `Continue naturally with a fresh angle for ${coStars} without repeating yourself.`,
       excluded: new Set(),
     }
   }
   return {
-    input: context.mode === 'live' ? 'The livestream is quiet. Start a short conversation about the show.' : 'Start a short conversation with the user.',
+    input: context.mode === 'live'
+      ? `The livestream is starting. Kick off lively co-host banter with ${coStars}${context.topic ? ' about the topic.' : ' about the show.'}`
+      : context.mode === 'conversation'
+        ? `Open a lively conversation with ${coStars}${context.topic ? ' about the topic.' : '.'}`
+        : `Start a short, lively conversation with the user and ${coStars}.`,
     excluded: new Set(),
   }
 }
@@ -193,7 +197,8 @@ export function buildAiriTurn(request: TurnRequest, model: ModelConfig): Omit<Ai
   const { speaker, persona, cast, context, constraints } = request
   const { input, excluded } = resolveAiriTurnInput(request)
   const used = conversationContext(context.lines, context.summary)
-  const stageCast: AiriStageCast | undefined = cast.others.length || cast.humans.length
+  // a cast is two AI characters or more: with one, the people on the stage (you, once you have spoken) change nothing
+  const stageCast: AiriStageCast | undefined = cast.others.length
     ? {
       others: cast.others, humans: cast.humans, layout: cast.layout, role: cast.role,
       depth: constraints.depth, length: speaker.length, cutIn: constraints.cutIn,

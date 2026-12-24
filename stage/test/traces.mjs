@@ -693,6 +693,20 @@ const SCENARIOS = [
     },
   },
   {
+    name: 'airi-duet-say', about: 'Desktop, two AI characters on AIRI: 对谈 (round order, limit 3), and you type a line while the first turn is said with 你插话时 on 等这句说完: the turn is said to its end, your line follows, and the next character answers it',
+    desktop: true,
+    async run(page) {
+      await stage(page, { cast: ['Nana', 'Kai'], talk: { order: 'round' }, topic: '周末去哪里' })
+      await ready(page)
+      await page.evaluate(() => window.__stage.talk.setLimit(3))
+      await begin(page)
+      await page.evaluate(() => window.__stage.talk.start())
+      await linesSaid(page, 1)
+      await page.evaluate(() => window.__stage.talk.say('等等我'))
+      await idle(page)
+    },
+  },
+  {
     name: 'airi-multi-chat', about: 'Desktop, two AI characters on AIRI: 持续聊天 with Nana and Kai, addressing Kai by name so Kai answers with his own memories while Nana keeps hers',
     desktop: true,
     async run(page) {

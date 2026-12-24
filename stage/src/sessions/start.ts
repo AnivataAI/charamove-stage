@@ -82,10 +82,7 @@ export async function startChat(chosen: MemoryScope = conversation().chatScope, 
   if (conversation().running) {
     const state = conversation(), airi = current()?.airi
     if ((state.mode === 'chat' || (state.mode === 'live' && airi)) && state.scope === scope
-      && (!airi || (state.sessionId && (!target || hasAiriActor(airi, target))))) {
-      if (target && state.mode === 'chat') pick(target)
-      return
-    }
+      && (!airi || (state.sessionId && (!target || hasAiriActor(airi, target))))) return
     throw new Error(tr('请先停止当前会话'))
   }
   const config = loadBrainConfig()

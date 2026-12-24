@@ -183,6 +183,13 @@ export function saveOwnModel(c: ModelConfig) {
   demo = false
   changed()
 }
+/** AIRI preferred or not while livliv.ai gives the text, saved at once: with no model of one's own the form has nothing
+ *  else to save. It is kept with the model of one's own, and holds for both */
+export function setAiri(on: boolean) {
+  own = { ...own, airi: on }
+  try { void writeKeyed(choice.text ? LAST_MODEL : KEY, own) } catch { /* private mode */ }
+  changed()
+}
 /** livliv.ai's text, or a model of one's own in its place (livliv.ai's text off) */
 export function saveBrainConfig(c: ModelConfig | LivLivConfig) {
   if (c.kind === 'openai') { own = c; choice = { ...choice, text: false }; keepText(false) }
