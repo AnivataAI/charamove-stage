@@ -56,6 +56,10 @@ async function batchAsStream(response: Response, model: string) {
 
 const batchModels = new WeakSet<ModelConfig>()
 
+/** the most tokens a reply may take: with co-stars as many as Stage's own engine gives a line (a small model that thinks
+ *  first needs them), so a cast that talked there talks here too */
+const mostTokens = (turn: AiriTurn) => (turn.cast ? 600 : 240)
+
 function provider(config: ModelConfig, signal: AbortSignal, options: {
   beforeRequest?: () => Promise<void>
   allowBatch?: boolean
@@ -66,6 +70,10 @@ function provider(config: ModelConfig, signal: AbortSignal, options: {
   const { beforeRequest, allowBatch, onBatch, forceTool } = options
   const baseURL = new URL(config.base.replace(/\/+$/, '') + '/')
   const newLimits = config.provider === 'openai' && /^(gpt-5|o[134])/.test(config.model)
+  // gpt-5 itself and the o models think before they answer, out of the same limit: at the 420 tokens given here before,
+  // gpt-5-mini thought them all away and said nothing. Little thinking, and room for it, as Stage's own engine gives
+  // them (brain.ts complete); the later ones think only when asked to
+  const thinks = newLimits && /^(gpt-5(-(?!chat)|$)|o\d)/.test(config.model)
   let requests = 0
   let batchOnly = !!allowBatch && batchModels.has(config)
   return {
@@ -77,7 +85,8 @@ function provider(config: ModelConfig, signal: AbortSignal, options: {
           const headers = new Headers(init?.headers)
           if (!config.key) headers.delete('Authorization')
           const body = JSON.parse(String(init?.body))
-          if (newLimits) { body.max_completion_tokens = 420; delete body.max_tokens }
+          if (newLimits) { body.max_completion_tokens = (body.max_tokens ?? 240) + 600; delete body.max_tokens }
+          if (thinks) body.reasoning_effort = 'low'
           if (config.provider === 'qwen') body.enable_thinking = false
           const send = async (again = false) => {
             signal.throwIfAborted()
@@ -201,7 +210,7 @@ async function notify(
           await core.streamFrom({
             ...selectedChat,
             conversation: addFrame(conversation, turn.frame),
-            options: { abortSignal: signal, maxTokens: 240, onStreamEvent, tools: noResponse, supportsVisionInput: !!turn.frame, waitForTools: true },
+            options: { abortSignal: signal, maxTokens: mostTokens(turn), onStreamEvent, tools: noResponse, supportsVisionInput: !!turn.frame, waitForTools: true },
           })
         } catch (error) {
           if (!noResponse.length || signal.aborted || !core.isToolRelatedError(error)) throw error
@@ -292,7 +301,7 @@ export function streamAiriReply(turn: AiriTurn): ReadableStream<AiriSentence> {
                 try {
                   await core.streamFrom({
                     model, chatProvider, conversation,
-                    options: { ...options, maxTokens: 240, onStreamEvent: (event) => {
+                    options: { ...options, maxTokens: mostTokens(turn), onStreamEvent: (event) => {
                       started ||= event.type === 'text-delta' || event.type === 'tool-call-start' || event.type === 'tool-call'
                       return options.onStreamEvent?.(event)
                     } },
@@ -302,7 +311,7 @@ export function streamAiriReply(turn: AiriTurn): ReadableStream<AiriSentence> {
                   // a model that can't take tools: the reply without them (the index in the system prompt holds the rest)
                   await core.streamFrom({
                     model, chatProvider, conversation,
-                    options: { ...options, supportsTools: false, tools: [], maxTokens: 240 },
+                    options: { ...options, supportsTools: false, tools: [], maxTokens: mostTokens(turn) },
                   })
                 }
               },
