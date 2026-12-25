@@ -123,6 +123,9 @@ function provider(config: ModelConfig, signal: AbortSignal, options: {
             throw new Error(tr('这次对话太长了'))
           }
           let response = await sent()
+          // the service is busy or down and this was the turn's last request: the turn ends with that failure, so AI 直播
+          // waits it out (sessions/errors.ts). AIRI's runtime would wait longer and ask once more, to be told of the limit
+          if (requests >= MAX_REQUESTS && (response.status === 408 || response.status === 429 || response.status >= 500)) throw await failed(response)
           if (allowBatch && response.status === 400 && body.stream) {
             const problem = await response.clone().json().catch(() => null)
             const error = problem?.error
