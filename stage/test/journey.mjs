@@ -13,6 +13,9 @@ function wav(){const rate=24000,n=rate/2,b=Buffer.alloc(44+n*2);b.write('RIFF');
 // last one linking the file on Bailian's storage, which is never read
 function sse(w){const h=Buffer.from(w.subarray(0,44));h.writeUInt32LE(0x7fffffbf,4);h.writeUInt32LE(0x7fffff9b,40);const ev=o=>'id:1\nevent:result\n:HTTP_STATUS/200\ndata:'+JSON.stringify({output:o})+'\n\n'
  return ev({audio:{data:''},type:'sentence-begin'})+[Buffer.concat([h,w.subarray(44,12044)]),w.subarray(12044)].map(p=>ev({audio:{data:p.toString('base64')},type:'sentence-synthesis'})).join('')+ev({audio:{data:'',url:'http://stage-voice-fixture.test/clip.wav'},finish_reason:'stop'})}
+// what the model says to AIRI, which asks for a stream (the standard engine asks for one JSON answer)
+function airiReply(text){const chunk=(delta,finish_reason=null)=>'data: '+JSON.stringify({id:'j',object:'chat.completion.chunk',model:'qwen-flash',created:1,choices:[{index:0,delta,finish_reason}]})+'\n\n'
+ return chunk({role:'assistant',content:'<|ACT {"emotion":"happy","motion":"nod"}|>'+text})+chunk({},'stop')+'data: [DONE]\n\n'}
 try{
  const port=await freePort();server=await startVite({port})
  browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
@@ -20,7 +23,7 @@ try{
  await context.addInitScript(()=>{if(!localStorage.getItem('livliv-stage:locale'))localStorage.setItem('livliv-stage:locale','zh-Hans')})
  await context.route('**/*',async r=>{const u=new URL(r.request().url());if(u.pathname==='/api/me'){await r.fulfill({json:{signed_in:false}});return}if(u.hostname==='dashscope.aliyuncs.com'){
   if(u.pathname.endsWith('/models')){await r.fulfill({json:{data:[{id:'qwen-flash'}]}});return}
-  const body=r.request().postDataJSON();requests.push({path:u.pathname,body});if(u.pathname.endsWith('/chat/completions'))await r.fulfill({json:{choices:[{message:{content:JSON.stringify({text:'你好，一起试试新的舞台吧。',emotion:'happy',action:'nod',to:null,look:'观众'})}}]}})
+  const body=r.request().postDataJSON();requests.push({path:u.pathname,body});if(u.pathname.endsWith('/chat/completions'))await r.fulfill(body.stream?{contentType:'text/event-stream',body:airiReply('你好，一起试试新的舞台吧。')}:{json:{choices:[{message:{content:JSON.stringify({text:'你好，一起试试新的舞台吧。',emotion:'happy',action:'nod',to:null,look:'观众'})}}]}})
   else if(u.pathname.endsWith('/SpeechSynthesizer')){assert.equal(r.request().headers()['x-dashscope-sse'],'enable');await r.fulfill({contentType:'text/event-stream;charset=UTF-8',body:sse(wav())})}
   else if(u.pathname.endsWith('/multimodal-generation/generation')){
    assert.equal(body.model,'qwen-audio-3.0-asr-flash');assert.equal(body.parameters.sample_rate,'16000');assert.equal(body.parameters.format,'wav')
