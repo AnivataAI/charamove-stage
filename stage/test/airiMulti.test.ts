@@ -7,6 +7,8 @@ import { AIRI_MEMORIES, AIRI_MULTI_MEMORIES, airiMemoryLimit, airiUtterance, bui
 import { once, type Engine, type TurnRequest } from '../src/brains/engines/types'
 import { airiCastPrompt, airiIdentityWithCast as identity, personaOf } from '../src/brains/persona'
 import type { Line } from '../src/core/lines'
+import { namedIn } from '../src/core/names'
+import { setLocale } from '../src/i18n'
 import type { ModelConfig } from '../src/brain'
 import type { CharacterItem, Talk } from '../src/scene'
 import type { ConvState } from '../src/sessions/state'
@@ -151,6 +153,63 @@ test('a handover marked on the first sentence holds to the end of the turn: the 
   assert.equal(nextSpeaker({ order: 'free', host: null }, [nana, kai, sena], { lines, lastTurn: 'nana', skipped: null, forced: null }, () => 0)?.id, 'sena')
   assert.equal(airiUtterance({ text: 'Kai，你先来？' }, request, state).to, 'Kai', 'a later one takes over')
   assert.equal(airiUtterance({ text: '我先说到这里。' }, request).to, null, 'the next turn starts with none')
+})
+
+test('cutting in, a character is told whose words it stops: the one cut off, not the last to finish a sentence', () => {
+  const cutIn = (lines: Line[]) => airiTurnOf(makeRequest(sena, [nana, kai], lines, {}, { cutIn: true }), model)
+  const rain = line('l1', 'nana', 'Nana', '我喜欢下雨天。'), sun = line('l3', 'kai', 'Kai', '我倒觉得出太阳的时候最好，因为', { cut: true })
+  const turn = cutIn([rain, sun])
+  assert.match(turn.input, /Kai/); assert.doesNotMatch(turn.input, /Nana/)
+  assert.deepEqual(priorMessages(turn).map((m) => m.content), ['Nana: 我喜欢下雨天。'], 'what Nana said stays in the history')
+  // the one cut off had finished a sentence before: that is what is answered
+  assert.equal(cutIn([rain, line('l2', 'kai', 'Kai', '是吗。'), sun]).input, '[Cut in while Kai was talking] Kai: 是吗。')
+  // you said something since: that is answered, and nobody is said to have cut you off
+  assert.equal(cutIn([rain, sun, line('l4', 'me', '我', '等一下！', { human: true })]).input, '我: 等一下！')
+})
+
+test('names are matched whole, the longest first', () => {
+  const names = ['Nana', 'Nana 2', 'Nanami', 'ナナ', 'ナナミ', 'Kai', 'Al', '小林', '小林同学']
+  const cases: [string, string[]][] = [['Nana 2, what do you think?', ['Nana 2']], ['Nanami is hungry.', ['Nanami']], ['Nana and Nana 2', ['Nana', 'Nana 2']], ['ナナミはどう？', ['ナナミ']], ['呐，Kai你说呢', ['Kai']], ["Kai's turn, also Kaiser", ['Kai']], ['小林同学，你说', ['小林同学']], ['nobody', []]]
+  for (const [text, found] of cases) assert.deepEqual([...namedIn(text, names)].sort(), [...found].sort(), text)
+})
+
+test('whom a line is for: in every language of Stage, the label for you and the speaker\'s own name are nobody\'s name', () => {
+  const nanami = actor('nanami', 'Nanami'), second = actor('nana-2', 'Nana 2')
+  const to = (text: string, speaker: CharacterItem, others: CharacterItem[], humans: string[] = [], cue?: Parameters<typeof airiUtterance>[0]['cue']) => {
+    const request = makeRequest(speaker, others, []), said = airiUtterance({ text, cue }, { ...request, cast: { ...request.cast, humans } })
+    return [said.to, said.look ?? null]
+  }
+  try {
+    setLocale('en')
+    assert.deepEqual(to('Kai, want to go to Mexico with us?', nana, [kai], ['Me']), ['Kai', 'Kai'])
+    assert.deepEqual(to('Merry Christmas, right? Me too.', nana, [kai], ['Me']), [null, null])
+    assert.deepEqual(to('Nanami is hungry, right?', nanami, [nana, kai]), [null, null])
+    assert.deepEqual(to('Nana 2, what do you think?', kai, [nana, second]), ['Nana 2', 'Nana 2'])
+    // said by the model on purpose, you are still someone to talk to; and so is a character you play
+    assert.equal(to('So?', nana, [kai], ['Me'], parseAiriMarkers('<|ACT {"to":"Me"}|>x').cues[0])[0], 'Me')
+    assert.equal(to('Mei, what do you think?', nana, [kai], ['Mei', 'Me'])[0], 'Mei')
+    assert.deepEqual(to('阳光真好，对吧？', nana, [actor('hikari', '光')]), [null, null], 'a name of one character is a word too')
+    setLocale('ja'); assert.deepEqual(to('Kai、それ自分で作ったの？', nana, [kai], ['自分']), ['Kai', 'Kai'])
+  } finally { setLocale('zh-Hans') }
+})
+
+test('a chat: the character your line names answers, not one whose name is part of it', () => {
+  const second = actor('nana-2', 'Nana 2'), asked = (text: string) => {
+    const lines = [line('u', 'me', '我', text, { human: true })], cast = [nana, second, kai, actor('hikari', '光')]
+    const env = { state: () => ({ lines, scope: 'private' }), set() {}, cast: () => cast, inbox: new Inbox() } as unknown as Env
+    const policy = chatPolicy(new Run('chat'), env, { until: Infinity, close() {} }); policy.heard?.(1)
+    return (policy.next() as { speak?: CharacterItem }).speak?.name
+  }
+  order.forced = null
+  assert.deepEqual([asked('Nana 2，你在吗？'), asked('Nana，你在吗？'), asked('Kai 呢？'), asked('光，你在吗？')], ['Nana 2', 'Nana', 'Kai', '光'])
+})
+
+test('one AI character\'s lines are marked as before: for nobody by name, whatever is said or marked', () => {
+  const request = { ...makeRequest(nana, [], []), cast: { others: [], humans: ['Mei', '我'], layout: ['Nana', 'Mei'], role: null } }
+  const said = (raw: string) => { const { speech, cues } = parseAiriMarkers(raw); return airiUtterance({ text: speech, cue: cues[0] }, request) }
+  assert.deepEqual([said('Mei，你觉得呢？').to, said('Mei，你觉得呢？').look], [null, undefined])
+  assert.deepEqual([said('<|ACT {"emotion":"happy","to":"Mei","look":"Mei"}|>好呀').to, said('<|ACT {"emotion":"happy","to":"Mei","look":"Mei"}|>好呀').look], [null, undefined])
+  assert.equal(said('<|ACT {"emotion":"think"}|>让我想想').look, 'away')
 })
 
 test('an event\'s turn keeps what a co-star just said in its history: nothing else carries it', () => {

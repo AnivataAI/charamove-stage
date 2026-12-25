@@ -10,8 +10,10 @@ import type { AiriGameFrame } from '../../../protocol/src/airiGame'
 import type { ModelConfig } from '../brain'
 import { conversationContext } from '../chatContext'
 import { asEmotion, type Line } from '../core/lines'
+import { namedIn } from '../core/names'
 import type { ExternalEvent } from '../externalEvents'
 import type { AiriMarkerCue } from '../airiMarkers'
+import { tr } from '../i18n'
 import type { MemoryRecord, MemoryScope } from '../memory'
 import { readListenerReactions, type ListenerReaction, type ReactionCue, type ReactionFeeling } from '../reactions'
 import type { CharacterItem, Talk } from '../scene'
@@ -91,9 +93,13 @@ export function airiUtterance(
   request: Pick<TurnRequest, 'speaker' | 'cast'>,
   state: { listenerReacted: boolean; to?: string } = { listenerReacted: false },
 ): Utterance {
-  const text = request.cast.others.length > 0 ? cleanSpokenText(rawText, request.speaker.name) : rawText
-  const stageNames = [...request.cast.others.map((c) => c.name), ...request.cast.humans]
-  const mentioned = stageNames.filter((name) => name.length > 1 && text.includes(name))
+  const several = request.cast.others.length > 0, own = request.speaker.name
+  const text = several ? cleanSpokenText(rawText, own) : rawText
+  // a character with no other to talk to says its lines to nobody by name
+  const stageNames = several ? [...request.cast.others.map((c) => c.name), ...request.cast.humans] : []
+  // whom the words name: not the speaker itself, nor you by the label your lines carry, a word in any sentence (Me, 自分),
+  // nor a name of one character, too short to tell from a word
+  const mentioned = [...namedIn(text, [...stageNames.filter((name) => name.length > 1 && name !== tr('我')), own])].filter((name) => name !== own)
   const soloMention = mentioned.length === 1 ? mentioned[0] : null
   const explicitLook = cue?.target === 'camera' || cue?.target === 'away' ? cue.target : matchStageName(cue?.target, stageNames)
   const look = explicitLook ?? cue?.look ?? soloMention ?? undefined
@@ -158,7 +164,10 @@ export function resolveAiriTurnInput({ speaker, cast, context, constraints }: Tu
     input: context.mode === 'live' ? 'The livestream is quiet. Start a short conversation about the show.' : 'Start a short conversation with the user.',
     excluded: new Set(),
   }
-  const last = active.at(-1)
+  const last = active.at(-1), latestLine = context.lines.at(-1)
+  // whom it cuts in on: the one whose words stop there (nobody, when a line of yours has come since)
+  const cutOff = constraints.cutIn && latestLine?.cut && !latestLine.human && latestLine.who !== speaker.id ? latestLine : null
+  if (cutOff && last?.who !== cutOff.who) return { input: `${cutOff.name} was speaking—cut in briefly and make your point.`, excluded: new Set() }
   if (last && (last.human || last.who !== speaker.id)) {
     const trailing: Line[] = []
     for (let i = active.length - 1; i >= 0 && active[i].who === last.who && active[i].human === last.human; i--) {
@@ -166,12 +175,8 @@ export function resolveAiriTurnInput({ speaker, cast, context, constraints }: Tu
     }
     const excluded = new Set<string>()
     for (const line of trailing) { firstSeen(line.id); excluded.add(line.id) }
-    const prefix = constraints.cutIn ? `[Cut in while ${last.name} was talking] ` : ''
+    const prefix = cutOff ? `[Cut in while ${last.name} was talking] ` : ''
     return { input: `${prefix}${last.name}: ${trailing.map((line) => historyText(line)).join(' ')}`, excluded }
-  }
-  if (constraints.cutIn) {
-    const cutSpeaker = context.lines.findLast((line) => line.cut && !line.human && line.who !== speaker.id)
-    if (cutSpeaker) return { input: `${cutSpeaker.name} was speaking—cut in briefly and make your point.`, excluded: new Set() }
   }
   const coStars = cast.others.map((other) => other.name).join(', ')
   if (active.length > 0) {

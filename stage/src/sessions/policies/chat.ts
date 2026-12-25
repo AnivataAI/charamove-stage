@@ -3,6 +3,7 @@ import { tr } from '../../i18n'
 // quiet while (proactiveSeconds), and answers an event (in public) or the character you pick: the one named in your
 // last line, else one picked freely. It runs within its time (a turn in hand is cut when it is up) and its
 // generations (sessions/budget.ts), on AIRI when the one rule says so (sessions/airiBinding.ts).
+import { namedIn } from '../../core/names'
 import { clock } from '../clock'
 import type { Run } from '../run'
 import { freely, picked, takePick } from '../speakers'
@@ -36,11 +37,12 @@ export function chatPolicy(run: Run, env: Env, setup: { until: number; close(): 
         ? pool.find((character) => character.name === lastLine.to && character.id !== lastLine.who)
         : undefined
       const lastHuman = [...env.state().lines].reverse().find((line) => line.human && !line.audience)
+      const named = namedIn(lastHuman?.text ?? '', pool.map((character) => character.name))
       // the event's character, else your explicit pick, else an addressed co-star follow-up, else whom your line names, else one picked freely
       const choice = takePick()
       const speaker = pool.find((character) => character.id === (run.event?.character ?? choice))
         ?? addressedCoStar
-        ?? (replyToOwner ? pool.find((character) => lastHuman?.text.includes(character.name)) : undefined)
+        ?? (replyToOwner ? pool.find((character) => named.has(character.name)) : undefined)
         ?? freely(pool.filter((character) => pool.length === 1 || character.id !== lastLine?.who), env.state().lines)
         ?? freely(pool, env.state().lines)
       if (!speaker) throw new Error(tr('舞台上没有已就绪的 AI 角色'))
