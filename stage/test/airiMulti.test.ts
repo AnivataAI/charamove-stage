@@ -266,7 +266,7 @@ test('multi-character AIRI chatPolicy: an addressed co-star follows up once befo
       waitingForYou: () => {}, interrupt: () => {}, silence: () => {}, lookAround: () => {},
     }
     const run = new Run('chat')
-    run.airi = { model, actorId: 'nana', actorIds: ['nana', 'kai'], windowId: '' }
+    run.bound = { actorIds: ['nana', 'kai'], airi: { model, actorId: 'nana', windowId: '' } }
     handOver(run, env, model)
     const done = runSession(chatPolicy(run, env, { until: now + 600_000, close: () => {} }), run, env)
     const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)) }

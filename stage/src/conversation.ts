@@ -30,8 +30,7 @@ import { clearCutting, cut, looks, onSpeech } from './sessions/performance'
 import { cancelRestore, openHistory, outputOn, restoring, sessionScope, showPublicRecord } from './sessions/record'
 import { publicSwitch } from './sessions/scope'
 import { watchOutputs } from './sessions/outputs'
-import { clearCurrent, current, order } from './sessions/run'
-import { hasAiriActor } from './sessions/airiBinding'
+import { clearCurrent, current, isBound, order } from './sessions/run'
 import { freely, pick } from './sessions/speakers'
 import { dropAhead, interruptTurn } from './sessions/speak'
 import { startChat, startDuet, startLive } from './sessions/start'
@@ -73,7 +72,7 @@ function goPublic() {
 }
 /** your line (or your voice) stops what is being said at once: in a chat, in an AI 直播 on AIRI, and wherever 你插话时
  *  says so (cutIn); else the characters talking among themselves finish it first */
-const cutsAtOnce = () => { const { mode } = conversation(); return mode === 'chat' || (mode !== 'conversation' && !!current()?.airi) || !!store.get().talk.cutIn }
+const cutsAtOnce = () => { const { mode } = conversation(); return mode === 'chat' || (mode !== 'conversation' && !!current()?.bound) || !!store.get().talk.cutIn }
 /** the stage for game actions; a game's line is shown as the game's (externalEvent) */
 const games = () => gameEnv((event) => talk.externalEvent(event, 'game'))
 
@@ -127,9 +126,9 @@ export const talk = {
   },
   /** another app's event (the external events API, the Neuro bridge), or a game's (`game`) */
   externalEvent(event: ExternalEvent, kind: 'external' | 'game' = 'external'): boolean {
-    const state = conversation(), airi = current()?.airi, realtime = current()?.realtime
+    const state = conversation(), bound = current()?.bound, realtime = current()?.realtime
     if (!state.running || state.scope !== 'public' || inbox.hasSeen(event.id)) return false
-    if (airi && (!state.sessionId || (event.character && !hasAiriActor(airi, event.character)))) return false
+    if (bound && (!state.sessionId || (event.character && !isBound(bound, event.character)))) return false
     if (realtime && !realtime.event(event)) return false
     inbox.seenNow(event.id)
     set({ lines: [...conversation().lines, { id: uid(), who: `external:${event.source}`, name: event.source, text: event.message.slice(0, 4000), emotion: 'neutral', action: 'none', to: null, human: true, audience: true }] })
@@ -139,9 +138,9 @@ export const talk = {
   },
   externalDialogue(event: { id: string; started: boolean; character?: string }) {
     if (event.started) {
-      const state = conversation(), airi = current()?.airi
+      const state = conversation(), bound = current()?.bound
       if (!state.running || state.scope !== 'public') return
-      if (airi && (!state.sessionId || (event.character ? !hasAiriActor(airi, event.character) : false))) return
+      if (bound && (!state.sessionId || (event.character && !isBound(bound, event.character)))) return
       holds.dialogue.add(event.id); interruptTurn(current())
     } else holds.dialogue.delete(event.id)
     current()?.realtime?.pause(conversation().paused || holds.dialogue.size > 0)
@@ -178,7 +177,7 @@ export const talk = {
     if (run) { run.offRealtimeHistory(); run.offRealtimeHistory = () => {} }
     run?.realtime?.interrupt()
     const realtime = run?.realtime; if (run) run.realtime = null; realtime?.stop()
-    interruptTurn(run); run?.controller.abort(); clearCurrent(); if (run) { run.liveOptions = null; run.airi = null }
+    interruptTurn(run); run?.controller.abort(); clearCurrent(); if (run) { run.liveOptions = null; run.bound = null }
     inbox.drop(YOURS); inbox.drop(EVENTS); holds.dialogue.clear(); clearCutting()
     dropAhead(run)
     hush(); actors.forEach((a) => a.silence())
@@ -215,7 +214,7 @@ export const talk = {
     const run = current()
     if (run?.realtime) { run.realtime.interrupt(); return }
     if (!conversation().running) { talk.start(); return }
-    if (run?.airi && run.currentTurn) { holds.epoch++; interruptTurn(run); return }
+    if (run?.bound && run.currentTurn) { holds.epoch++; interruptTurn(run); return }
     const speaking = conversation().speaking
     if (run?.yourTurn) run.yourTurn.skip()
     else if (speaking) cut(speaking.id, true, run?.lineAhead)
@@ -246,7 +245,7 @@ export const talk = {
     const run = current()
     if (run?.realtime) { run.realtime.say(t); return }
     const state = conversation()
-    if (state.running && (state.mode === 'chat' || run?.airi) && !state.sessionId) { set({ error: tr('会话正在准备，请稍后再发') }); return false }
+    if (state.running && (state.mode === 'chat' || run?.bound) && !state.sessionId) { set({ error: tr('会话正在准备，请稍后再发') }); return false }
     const me = played()
     const c = me.find((x) => x.id === (state.waiting ?? state.as)) ?? (state.as === 'narrator' ? undefined : me[0])
     // with no character of yours, a line in a chat (和角色聊天) is yours, as in a realtime call; elsewhere (a 对谈, or
@@ -266,7 +265,7 @@ export const talk = {
     inbox.push(yourLine({ line, transcribed: options.transcribed === true }))
     wake.wake()
     if (!conversation().running) { void startDuet(true); return }
-    if (current()?.airi) holds.epoch++
+    if (current()?.bound) holds.epoch++
     if (cutsAtOnce()) interruptTurn(current())
   },
 }

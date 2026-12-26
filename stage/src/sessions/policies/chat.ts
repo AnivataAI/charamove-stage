@@ -10,7 +10,8 @@ import { freely, picked, takePick } from '../speakers'
 import type { Env, Policy } from '../runner'
 
 export function chatPolicy(run: Run, env: Env, setup: { until: number; close(): void }): Policy {
-  // your line answered next; on multi-character AIRI, an addressed co-star may follow up once before waiting for you
+  // your line answered next; your last line is what it answers (an engine that streams); a word of its own after a
+  // quiet while, once. With several characters bound, the one an answer turns to may say one line before you are waited for
   let requested = false, replyToOwner = false, followUps = 0, lastReply = 0, nudges = 0
   return {
     kind: 'chat', waitsWhileHeld: true,
@@ -19,7 +20,7 @@ export function chatPolicy(run: Run, env: Env, setup: { until: number; close(): 
     limits: { until: setup.until, timeUp: 'cut', generations: { again: true } },
     heard(n) { if (n) { requested = true; replyToOwner = true; followUps = 0; nudges = 0 } },
     next() {
-      run.event = env.state().scope === 'public' && !(run.airi && replyToOwner) ? env.inbox.take(['external', 'game'])?.event ?? null : null
+      run.event = env.state().scope === 'public' && !(run.bound && replyToOwner) ? env.inbox.take(['external', 'game'])?.event ?? null : null
       if (run.event) requested = true
       if (picked()) requested = true
       if (!requested) {
@@ -53,7 +54,7 @@ export function chatPolicy(run: Run, env: Env, setup: { until: number; close(): 
       const wasOwnerReply = replyToOwner
       requested = !said && !input
       replyToOwner &&= requested
-      if (said && !input && run.airi && wasOwnerReply && followUps < 1) {
+      if (said && !input && run.bound && wasOwnerReply && followUps < 1) {
         const pool = env.cast().filter((character) => character.lines === 'ai')
         const last = env.state().lines.findLast((line) => !line.cut && !line.human)
         if (pool.length > 1 && last?.who === turn.speak.id && last.to && pool.some((c) => c.name === last.to && c.id !== turn.speak.id)) {

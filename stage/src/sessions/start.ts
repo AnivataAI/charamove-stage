@@ -14,7 +14,7 @@ import { airiGameError, airiGameText } from '../airiEngine'
 import type { MemoryScope } from '../memory'
 import type { ExternalEvent } from '../externalEvents'
 import type { AiriGameConnection } from '../../../protocol/src/airiGame'
-import { bindAiri, hasAiriActor, preferredAiriForChat, preferredAiriForDuet } from './airiBinding'
+import { bindAiri, preferredAiriForChat, preferredAiriForDuet } from './airiBinding'
 import { chatLimits, type LiveOptions } from './budget'
 import { clock } from './clock'
 import { castKey, profiles, voices } from './context'
@@ -25,7 +25,7 @@ import { chatPolicy } from './policies/chat'
 import { duetPolicy, oncePolicy } from './policies/duet'
 import { livePolicy } from './policies/live'
 import { openHistory, openRecord, sessionScope } from './record'
-import { current, finish, Run } from './run'
+import { current, finish, isBound, Run } from './run'
 import { pick } from './speakers'
 import { handOver, runSession } from './runner'
 import { conversation, set } from './state'
@@ -80,9 +80,9 @@ export function startDuet(once: boolean) {
 export async function startChat(chosen: MemoryScope = conversation().chatScope, target?: string, firstInput?: ChatInput) {
   const scope = sessionScope(chosen)
   if (conversation().running) {
-    const state = conversation(), airi = current()?.airi
-    if ((state.mode === 'chat' || (state.mode === 'live' && airi)) && state.scope === scope
-      && (!airi || (state.sessionId && (!target || hasAiriActor(airi, target))))) return
+    const state = conversation(), bound = current()?.bound
+    if ((state.mode === 'chat' || (state.mode === 'live' && bound)) && state.scope === scope
+      && (!bound || (state.sessionId && (!target || isBound(bound, target))))) return
     throw new Error(tr('请先停止当前会话'))
   }
   const config = loadBrainConfig()
@@ -115,7 +115,7 @@ export async function startChat(chosen: MemoryScope = conversation().chatScope, 
   } catch (error) {
     unbind()
     if (finish(run)) {
-      run.airi = null
+      run.bound = null
       set({ running: false, engine: undefined, error: signal.aborted ? '' : error instanceof Error ? error.message : String(error) })
     }
     throw error
@@ -142,7 +142,7 @@ export function startLive(options: LiveOptions, event: (event: ExternalEvent) =>
   inbox.clearViewers(); inbox.drop(YOURS); inbox.drop(EVENTS); holds.dialogue.clear()
   run.liveOptions = options
   run.boundProfiles = castKey()
-  const offAiriCast = airiModel ? bindAiri(run, airiModel, cast, options.airi ?? '') : undefined
+  const offAiriCast = airiModel ? bindAiri(run, airiModel, cast, options.airi) : undefined
   const engine = run.airi
   const until = clock.now() + options.minutes * 60_000
   set({ running: true, mode: 'live', paused: false, waitingAudience: true, turns: 0, generations: 0, generationLimit: options.maxGenerations, until, retryAt: 0, ended: '', error: '',

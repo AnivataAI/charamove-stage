@@ -243,7 +243,7 @@ try {
   assert.equal(outputScope, 'public')
   await page.waitForFunction(() => !window.__stage.conversation().output)
   publicReply = ''
-  // 和角色聊天's start button; the session runs on AIRI
+  // 和角色聊天's start button
   await page.locator('.console .start-button', { hasText: '开始聊天' }).click()
   await page.waitForFunction(() => window.__stage.conversation().waitingInput)
   assert.equal(await page.evaluate(() => window.__stage.conversation().engine), 'airi')
@@ -300,12 +300,11 @@ try {
   await page.screenshot({ path: join(artifacts, 'unified-live.png') })
   await page.getByRole('button', { name: '选择游戏窗口' }).click()
   await page.getByLabel('游戏画面').selectOption({ label: 'AIRI Rally' })
-  // a test message before the start: Twitch's place in the start options (谁在看 = 直播间)
+  // a test message before the start: Twitch's place in the start options (谁在看 = 直播间), open already while none is connected
   await page.locator('.console .start-rows').click()
-  const options = page.locator('.popover.start-options'), testChat = options.locator('.test-chat')
-  if (!await testChat.evaluate((d) => d.open)) await testChat.locator('summary').click()
+  const options = page.locator('.popover.start-options')
   const mic = page.getByRole('button', { name: '按住说话', exact: true })
-  // before a start the console has no hold button: the ` key holds to talk
+  // before a start: the ` key holds to talk
   const holdPrivateCapture = async () => {
     deferredAsr = true; asrStarted = false; asrCancelled = false
     await page.bringToFront()
@@ -333,6 +332,7 @@ try {
   await until(() => asrCancelled, 'Starting the live session did not cancel the pending private transcript')
   deferredAsr = false
   await page.waitForFunction(() => window.__stage.conversation().scope === 'public' && !!window.__stage.conversation().sessionId)
+  assert.equal(await page.evaluate(() => window.__stage.conversation().engine), 'airi')
   await page.evaluate(() => {
     window.airiPlayback = []
     window.__stage.onHeard((sound) => { window.airiPlayback.push({ sound, at: Date.now() }) })
@@ -342,7 +342,7 @@ try {
   const recAt = await page.evaluate(() => performance.timeOrigin + window.__stage.recording().started)
 
   // while live, the viewers' messages are in the 直播间 card (the status line's 直播间)
-  const room = async () => { if (!await page.locator('.live-settings .test-chat').count()) await page.locator('.status-line .st-tag', { hasText: '直播间' }).click(); const chat = page.locator('.live-settings .test-chat'); if (!await chat.evaluate((d) => d.open)) await chat.locator('summary').click() }
+  const room = async () => { if (!await page.locator('.live-settings .test-chat').count()) await page.locator('.console .room-tag').click(); const chat = page.locator('.live-settings .test-chat'); if (!await chat.evaluate((d) => d.open)) await chat.locator('summary').click() }
   await room()
   const send = async (text) => {
     await room()

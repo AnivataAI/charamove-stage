@@ -91,7 +91,7 @@ test('disabling the API closes authenticated requests still receiving their body
     await seen
     await Promise.race([secondary.close(), new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error('API close waited for the unfinished command')), 1000))])
     assert.equal(executed, 0)
-  } finally { socket.destroy() }
+  } finally { socket.destroy(); await secondary.close().catch(() => {}) }  // closed already, unless the check failed before
 })
 
 
@@ -105,7 +105,10 @@ test('a scene cut accepts a stable ID without actor-only options', async () => {
 
 test('temporary expressions retain duration and reject ambiguous expiry commands', () => {
   assert.deepEqual(readStageCommand({ do: 'expr', id: 'happy', duration: .5 }), { do: 'expr', id: 'happy', duration: .5 })
-  for (const command of [{ do: 'expr', id: 'happy', duration: .1 }, { do: 'expr', id: 'happy', duration: NaN }, { do: 'expr', id: 'happy', duration: 1, on: false }, { do: 'act', id: 'nod', duration: 1 }, { do: 'scene', id: 'shot', duration: 1 }]) assert.equal(readStageCommand(command), null)
+  assert.deepEqual(readStageCommand({ do: 'expr', id: 'shy', blink: true }), { do: 'expr', id: 'shy', blink: true })
+  assert.deepEqual(readStageCommand({ do: 'act', id: 'wink' }), { do: 'act', id: 'wink' })
+  assert.deepEqual(readStageCommand({ do: 'act', id: 'flinch', character: 'avatar-1' }), { do: 'act', id: 'flinch', character: 'avatar-1' })
+  for (const command of [{ do: 'expr', id: 'happy', duration: .1 }, { do: 'expr', id: 'happy', duration: NaN }, { do: 'expr', id: 'happy', duration: 1, on: false }, { do: 'expr', id: 'happy', blink: 'yes' }, { do: 'act', id: 'nod', duration: 1 }, { do: 'act', id: 'nod', blink: true }, { do: 'act', id: 'invented' }, { do: 'scene', id: 'shot', duration: 1 }, { do: 'scene', id: 'shot', blink: true }]) assert.equal(readStageCommand(command), null)
 })
 
 test('the editor answer is passed on only in its known shapes; anything else is 503', () => {
