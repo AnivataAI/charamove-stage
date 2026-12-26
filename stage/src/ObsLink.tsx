@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { OBS_ADDRESS, readObsAddress, type ObsSetup, type ObsStream } from '../../protocol/src/obs'
 import { tr } from './i18n'
 import { openOutput, outputClear, outputOpen } from './link'
-import { bridge, heard, pair, useObs } from './obs'
+import { bridge, goInObs, heard, pair, useObs } from './obs'
 import { useScene } from './scene'
 
 const clock = (ms: number) => { const s = Math.floor(ms / 1000), two = (n: number) => String(n).padStart(2, '0'); return `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` }
@@ -58,7 +58,7 @@ export function ObsLink() {
   return <section className="obs-link">
     <div className="row"><h4>{tr('已连接 OBS {0}', obs.version)}</h4><button className="link" onClick={() => void app.disconnect().then(heard)}>{tr('断开')}</button></div>
     <div className="row"><button className={obs.own ? '' : 'primary'} disabled={busy} onClick={() => void setUp()}>{busy ? tr('正在设置…') : obs.own ? tr('重新设置场景') : tr('一键设置场景')}</button>
-      {obs.own && obs.own !== obs.scene && <button onClick={() => void app.scene(obs.own!)}>{tr('切到「{0}」', obs.own)}</button>}</div>
+      {obs.own && obs.own !== obs.scene && <button onClick={() => goInObs(obs.own!)}>{tr('切到「{0}」', obs.own)}</button>}</div>
     {done && <p className={'hint ' + (done.ok ? done.sound === 'manual' ? 'warn' : 'ok' : 'error')} role="status">{done.ok ? `${tr('OBS 里有了场景「{0}」', done.scene)}。${SOUND[done.sound]()}` : REFUSED[done.why]()}</p>}
     {!done && !obs.own && <p className="hint">{tr('会在 OBS 里新建一个场景，放进输出窗口和角色声音。你原来的场景不会改动')}</p>}
     <Pairs scenes={obs.scenes} />

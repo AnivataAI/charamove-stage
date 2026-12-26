@@ -24,6 +24,8 @@ export type ObsState = {
   /** its scenes in its own order, the one on air, and the one Stage made there */
   scenes: string[]
   scene: string
+  /** goes up each time the scene on air was changed in OBS, not by Stage's asking: Stage follows those (stage/src/obs.ts) */
+  picked: number
   own: string | null
   stream: ObsStream
 }

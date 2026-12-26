@@ -40,7 +40,13 @@ async function find(ask: Ask, kind: string, role: Role): Promise<string | null> 
   }
   return null
 }
-const inScene = async (ask: Ask, sceneName: string, sourceName: string) => !!(await ask('GetSceneItemId', { sceneName, sourceName }).catch(refused(NOT_FOUND)))
+const placeOf = async (ask: Ask, sceneName: string, sourceName: string) => (await ask('GetSceneItemId', { sceneName, sourceName }).catch(refused(NOT_FOUND)))?.sceneItemId ?? null
+const inScene = async (ask: Ask, sceneName: string, sourceName: string) => await placeOf(ask, sceneName, sourceName) !== null
+/** as OBS puts it there, never fitted nor moved: a setup cut short left it so */
+async function untouched(ask: Ask, sceneName: string, sceneItemId: unknown) {
+  const at = ((await ask('GetSceneItemTransform', { sceneName, sceneItemId })).sceneItemTransform ?? {}) as Json
+  return at.boundsType === 'OBS_BOUNDS_NONE' && at.positionX === 0 && at.positionY === 0 && at.scaleX === 1 && at.scaleY === 1
+}
 /** makes it under the first name free: scenes and sources share theirs */
 async function make(name: string, create: (name: string) => Promise<Json>): Promise<{ name: string; made: Json }> {
   for (let n = 1; ; n++) {
@@ -69,11 +75,12 @@ export async function setUpObs(ask: Ask, name: string, platform: string, window:
   scene ??= (await make(name, (sceneName) => ask('CreateScene', { sceneName }))).name
 
   const settings = (role: Role) => ({ ...how.settings(window), [MARK]: role })
-  /** put in the scene, made or found elsewhere; the id of its new place there, null when it had one */
+  /** put in the scene, made or found elsewhere; the id of its place there if it is still to be fitted, null when it had one */
   async function place(role: Role, kind: string, label: string, existing: string | null) {
     if (existing) {
       await show(ask, how, existing, settings(role))
-      if (await inScene(ask, scene!, existing)) return { source: existing, item: null }
+      const had = await placeOf(ask, scene!, existing)
+      if (had !== null) return { source: existing, item: role === 'picture' && await untouched(ask, scene!, had) ? had : null }
       return { source: existing, item: (await ask('CreateSceneItem', { sceneName: scene, sourceName: existing })).sceneItemId }
     }
     const { name: source, made } = await make(`${name} ${label}`, (inputName) => ask('CreateInput', { sceneName: scene, inputName, inputKind: kind, inputSettings: settings(role) }))

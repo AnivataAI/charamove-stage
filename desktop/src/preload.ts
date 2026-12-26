@@ -18,7 +18,7 @@
 //                                        bilibili.ts)
 //   blivechat.get() / choose() / remove() / open(id) / close(id)   the chat blivechat gives its plugins, Stage being one
 //                                        (the Stage editor only; blivechat.ts)
-//   obs.get() / connect(address, password) / disconnect() / forget() / setUp() / scene(name) / stream(on)   OBS on this
+//   obs.get() / connect(address, password) / disconnect() / forget() / setUp() / scene(name, seen) / stream(on)   OBS on this
 //                                        computer (the Stage editor only; obs.ts); stream only within a click or a key
 //   updates.get() / set(check) / dismiss(version)   a newer release on GitHub, checked at most once a day (the Stage
 //                                        editor only; null in a development run: updates.ts)
@@ -153,7 +153,7 @@ if (info) {
         disconnect: (): Promise<ObsState> => invoke('livliv:obs', 'disconnect'),
         forget: (): Promise<ObsState> => invoke('livliv:obs', 'forget'),
         setUp: (): Promise<ObsSetup> => invoke('livliv:obs', 'setUp'),
-        scene: (name: string): Promise<boolean> => invoke('livliv:obs', 'scene', name),
+        scene: (name: string, seen?: number): Promise<boolean> => invoke('livliv:obs', 'scene', name, seen),
         // on air and off: only while the streamer's own press is being handled
         stream: (on: boolean): Promise<boolean> => navigator.userActivation.isActive ? invoke('livliv:obs', 'stream', on) : Promise.resolve(false),
         onState: (callback: (state: ObsState) => void) => {

@@ -2,22 +2,24 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { onThisComputer, readObsAddress, type ObsState } from '#protocol/obs'
-import { ANSWER, answer, NUMBERS, obsHost, STARTS, RETRY, type ObsSocket } from '../obs'
+import { ANSWER, answer, obsHost, RETRY, type ObsSocket } from '../obs'
 import type { OutputWindow } from '../obsSetup'
 
 type Input = { kind: string; settings: Record<string, unknown>; muted: boolean; shown?: unknown }
-type Fake = { port: number; asked: [string, Record<string, unknown>][]; identified: number; scenes: Map<string, { sourceName: string; sceneItemId: number; transform?: Record<string, unknown> }[]>; scene: string; transition: number; dumb: boolean; inputs: Map<string, Input>; live: boolean; crashed: boolean
-  event(type: string, data?: object): void; switchTo(name: string): void; stream(state: string): void; names(type: string): [string, Record<string, unknown>][]; close(): Promise<void> }
+type Fake = { port: number; asked: [string, Record<string, unknown>][]; identified: number; scenes: Map<string, { sourceName: string; sceneItemId: number; transform?: Record<string, unknown> }[]>; scene: string; transition: number; studio: boolean; dumb: boolean; inputs: Map<string, Input>; live: boolean; crashed: boolean
+  event(type: string, data?: object): void; to(name: string): void; switchTo(name: string): void; stream(state: string): void; names(type: string): [string, Record<string, unknown>][]; close(): Promise<void> }
 const { fakeObs } = require(join(__dirname, '../../test/fake-obs.cjs')) as { fakeObs(options?: object): Promise<Fake> }
 const { WebSocket } = require('ws') as { WebSocket: new (url: string) => ObsSocket }
 
-async function beside(t: TestContext, options: { platform?: string; silent?: number; [key: string]: unknown } = {}) {
+/** a tenth of the times it has, but for an answer's */
+const QUICK = { RETRY: 400, NUMBERS: 200, SOON: 50, STARTS: 500 }
+async function beside(t: TestContext, options: { platform?: string; [key: string]: unknown } = {}) {
   const obs = await fakeObs(options), told: ObsState[] = [], saved: string[] = []
   const at = { settings: { address: '', on: false }, secret: null as string | null, window: { id: 42, title: 'Stage: #1 · 输出', exe: 'Stage.exe' } as OutputWindow | null }
   const host = obsHost({
     connect: (url) => new WebSocket(url), settings: () => at.settings, keep: (s) => { at.settings = s }, load: () => at.secret,
     save: async (text) => { saved.push(text); at.secret = text || null; return true }, window: async () => at.window,
-    platform: options.platform ?? 'darwin', name: 'Stage', ...(options.silent ? { silent: options.silent } : {}), tell: (s) => told.push(s),
+    platform: options.platform ?? 'darwin', name: 'Stage', times: QUICK, tell: (s) => told.push(s),
   })
   t.after(async () => { host.close(); await obs.close() })
   const until = async (what: (s: ObsState) => boolean) => { for (let i = 0; i < 1000; i++) { if (what(host.state())) return host.state(); await new Promise((r) => setTimeout(r, 5)) } assert.fail('never: ' + what + ' in ' + JSON.stringify(host.state())) }
@@ -82,6 +84,12 @@ test('the scene, on macOS: made once with the window in it, found again however 
   assert.ok(!obs.crashed && !obs.asked.some(([type]) => /^Remove/.test(type)), 'nothing removed, no list that crashes OBS asked for')
 })
 
+test('a setup cut short after its source was made is finished by the next one; one the streamer has moved is left', async (t) => {
+  const { obs, host, on } = await beside(t); await on(); assert.deepEqual(await host.setUp(), { ok: true, scene: 'Stage', sound: 'with' })
+  const item = obs.scenes.get('Stage')![0]; delete item.transform; await host.setUp(); assert.equal(obs.scenes.get('Stage')![0].transform?.boundsWidth, 1280)
+  item.transform = { positionX: 40, positionY: 0, scaleX: .5, scaleY: .5, boundsType: 'OBS_BOUNDS_NONE' }; await host.setUp(); assert.equal(obs.scenes.get('Stage')![0].transform?.positionX, 40)
+})
+
 test('on Windows: the window by its title and the program\'s sound, unless OBS takes the whole computer\'s already', async (t) => {
   const a = await beside(t, { platform: 'win32' }); await a.on()
   assert.deepEqual(await a.host.setUp(), { ok: true, scene: 'Stage', sound: 'made' }); await a.host.setUp()
@@ -99,10 +107,31 @@ test('scenes are switched by name, followed as they change, and OBS closing is w
   obs.scenes.set('Break', []); obs.event('SceneListChanged'); await until((s) => s.scenes.includes('Break'))
   assert.deepEqual([await host.scene('Break'), await host.scene('Nowhere'), await host.scene(3)], [true, false, false]); await until((s) => s.scene === 'Break')
   const asked = obs.names('SetCurrentProgramScene').length; await host.scene('Break'); assert.equal(obs.names('SetCurrentProgramScene').length, asked, 'already on')
-  // on its way to another in a transition, it is told to come back; one picked in OBS is where it is
-  obs.transition = 80; const back = asked; await host.scene('Mine'); await host.scene('Break'); assert.equal(obs.names('SetCurrentProgramScene').length, back + 2, 'told to come back')
-  await new Promise((r) => setTimeout(r, 200)); assert.deepEqual([obs.scene, host.state().scene], ['Break', 'Break']); obs.transition = 0
-  obs.switchTo('Mine'); await until((s) => s.scene === 'Mine'); await host.scene('Break'); await until((s) => s.scene === 'Break')
+  // one at a time: the last one wanted is gone to once the transition under way is over, in studio mode too, where OBS lets
+  // one begun before that go; pressed again meanwhile, nothing more is asked
+  const sent = () => obs.names('SetCurrentProgramScene').map(([, d]) => d.sceneName), picked = () => host.state().picked, over = () => new Promise((r) => setTimeout(r, 260))
+  for (const studio of [false, true]) {
+    Object.assign(obs, { transition: 80, studio }); obs.asked.length = 0; const before = picked()
+    assert.deepEqual(await Promise.all(['Mine', 'Break', 'Mine', 'Break'].map((name) => host.scene(name))), [true, true, true, true]); await over()
+    assert.deepEqual([obs.scene, host.state().scene, sent(), picked() - before], ['Break', 'Break', ['Mine', 'Break'], 0], 'studio mode ' + studio)
+  }
+  // picked in OBS while one asked for here is under way: the last word, also when it is the one that was on
+  obs.studio = false; obs.asked.length = 0; let count = picked(); await host.scene('Mine'); void host.scene('Break'); obs.to('Break'); await over()
+  assert.deepEqual([obs.scene, host.state().scene, sent(), picked() - count], ['Break', 'Break', ['Mine'], 1])
+  // picked in OBS, and then something here before its transition is over: what was last. One asked for by a page that has yet to hear
+  // of a pick is not
+  obs.asked.length = 0; count = picked(); obs.to('Mine'); await new Promise((r) => setTimeout(r, 20)); assert.equal(await host.scene('Break'), true); await over()
+  assert.deepEqual([obs.scene, host.state().scene, sent(), picked() - count], ['Break', 'Break', ['Break'], 0]); assert.equal(await host.scene('Mine', count - 1), false)
+  // gone on here to a scene with none in OBS while it changes there: not pulled back
+  count = picked(); obs.to('Mine'); await new Promise((r) => setTimeout(r, 20)); assert.equal(await host.scene('', count), true); await over(); assert.deepEqual([host.state().scene, picked() - count], ['Mine', 0]); obs.to('Break'); await over(); assert.equal(picked() - count, 1)
+  // from here, in OBS, from here; and in OBS, from here, in OBS: the last each time
+  const soon = () => new Promise((r) => setTimeout(r, 15))
+  await host.scene('Mine'); await soon(); obs.to('Mine'); await soon(); await host.scene('Break'); await over(); await over(); assert.deepEqual([obs.scene, host.state().scene], ['Break', 'Break'])
+  obs.to('Mine'); await soon(); await host.scene('Break'); await soon(); obs.to('Mine'); await over(); await over(); assert.deepEqual([obs.scene, host.state().scene], ['Mine', 'Mine'])
+  obs.to('Break'); await over()
+  // a list read while the scene changes doesn't bring the old one back
+  obs.transition = 0; obs.event('SceneListChanged'); await host.scene('Mine'); await until((s) => s.scene === 'Mine'); await over(); assert.equal(host.state().scene, 'Mine')
+  count = picked(); obs.to('Break'); await until((s) => s.scene === 'Break'); assert.equal(picked(), count + 1)
   obs.event('ExitStarted'); await until((s) => s.status === 'waiting'); assert.deepEqual([host.state().scenes, await host.scene('Break'), await host.setUp()], [[], false, { ok: false, why: 'failed' }])
   assert.equal(host.disconnect().status, 'off')
 })
@@ -121,14 +150,16 @@ test('on air: only as asked, with its time and lost frames; one OBS can\'t start
 test('a stream ended soon after it was started, or before it was on, is no start that failed', async (t) => {
   const { obs, host, on, until } = await beside(t); await on()
   assert.equal(await host.stream(true), true); await until((s) => s.stream.state === 'live'); await host.stream(false); await until((s) => s.stream.state === 'off')
-  const early = Date.now(); await new Promise((r) => setTimeout(r, STARTS + 200)); assert.equal(host.state().stream.failed, false, `after ${Date.now() - early} ms`)
-  await host.stream(true); await until((s) => s.stream.state === 'starting'); await host.stream(false); await until((s) => s.stream.state === 'off'); assert.equal(host.state().stream.failed, false, 'taken back')
+  const early = Date.now(); await new Promise((r) => setTimeout(r, QUICK.STARTS + 100)); assert.equal(host.state().stream.failed, false, `after ${Date.now() - early} ms`)
+  // stopped before it is up: OBS turns that down until it is, so it is asked again then
+  await host.stream(true); await until((s) => s.stream.state === 'starting'); obs.asked.length = 0; assert.equal(await host.stream(false), true); assert.equal(host.state().stream.state, 'stopping')
+  await until((s) => s.stream.state === 'off'); assert.deepEqual([host.state().stream.failed, obs.live, obs.names('StopStream').length], [false, false, 2], 'taken back')
   // one that OBS itself gives up is
   obs.stream('STARTING'); await until((s) => s.stream.state === 'starting'); obs.stream('STOPPED'); await until((s) => s.stream.failed)
 })
 
 test('OBS gone silent with the connection still open: said, looked for again, and nothing is stopped or switched', async (t) => {
-  const { obs, host, told, on, until } = await beside(t, { silent: NUMBERS + 100 }); await on()
+  const { obs, host, told, on, until } = await beside(t); await on()
   await host.stream(true); await until((s) => s.stream.state === 'live'); await until((s) => s.stream.time > 0)
   const asked = () => obs.asked.filter(([type]) => /^(Start|Stop|Set|Create)/.test(type)).length, before = asked()
   obs.dumb = true; const lost = await until((s) => s.status !== 'on'); assert.deepEqual([lost.status, lost.lost, lost.stream.state], ['waiting', true, 'off'])
@@ -140,7 +171,14 @@ test('OBS gone silent with the connection still open: said, looked for again, an
   obs.event('ExitStarted'); assert.equal((await until((s) => s.status === 'waiting')).lost, undefined)
 })
 
+test('this computer\'s clock moved, or the app busy for long, is no silence of OBS', async (t) => {
+  const { host, told, on } = await beside(t); await on(); told.length = 0
+  const real = Date.now; Date.now = () => real() + 3_600_000
+  try { await new Promise((r) => setTimeout(r, 500)); const until = performance.now() + 1200; while (performance.now() < until); await new Promise((r) => setTimeout(r, 300)) } finally { Date.now = real }
+  assert.deepEqual([host.state().status, told.filter((s) => s.lost || s.status !== 'on').length], ['on', 0])
+})
+
 test('a start OBS takes but doesn\'t make (no stream key) is said too', async (t) => {
   const { host, on, until } = await beside(t, { streamKey: false }); await on()
-  assert.equal(await host.stream(true), true); await new Promise((r) => setTimeout(r, 2000)); await until((s) => s.stream.failed)
+  assert.equal(await host.stream(true), true); await until((s) => s.stream.failed)
 })
