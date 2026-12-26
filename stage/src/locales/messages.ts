@@ -220,6 +220,7 @@ export const messages: Record<string, Record<'zh-Hans' | 'zh-Hant' | 'en' | 'ja'
   "等你接纳": {"zh-Hans":"等你接纳","zh-Hant":"等你接納","en":"Waiting for you to accept","ja":"あなたの承認待ち"},
   "用积分识别语音时，请点按钮开始": {"zh-Hans":"用积分识别语音时，请点按钮开始","zh-Hant":"用積分辨識語音時，請點按鈕開始","en":"Speech recognition paid with points starts only from the button","ja":"ポイントで音声認識するときは、ボタンから開始してください"},
   "单角色会话优先使用 AIRI": {"zh-Hans":"单角色会话优先使用 AIRI","zh-Hant":"單角色對話優先使用 AIRI","en":"Prefer AIRI for single-character sessions","ja":"1人のキャラクターとの会話では AIRI を優先する"},
+  "AIRI 需要时会先翻一下记忆，那一轮多调用一次模型。台上有几个 AI 角色都一样": {"zh-Hans": "AIRI 需要时会先翻一下记忆，那一轮多调用一次模型。台上有几个 AI 角色都一样", "zh-Hant": "AIRI 需要時會先翻一下記憶，那一輪多呼叫一次模型。台上有幾個 AI 角色都一樣", "en": "When it needs to, AIRI looks something up in its memory first, which is one more model call for that turn, with one AI character or several", "ja": "AIRI は必要なときに先に記憶を調べます。そのターンはモデルの呼び出しが 1 回増えます。AI キャラクターが 1 人でも複数でも同じです"},
   "会话优先使用 AIRI": {"zh-Hans":"会话优先使用 AIRI","zh-Hant":"對話優先使用 AIRI","en":"Prefer AIRI for AI sessions","ja":"AI 会話では AIRI を優先する"},
   "可以聊天，连接游戏或发送画面需要流式输出。": {"zh-Hans":"可以聊天，连接游戏或发送画面需要流式输出。","zh-Hant":"可以聊天，連線遊戲或傳送畫面需要串流輸出。","en":"Chat is available. Connecting a game or sending frames requires streaming.","ja":"会話は利用できます。ゲーム接続や画面送信にはストリーミングが必要です。"},
   "游戏连接": {"zh-Hans":"游戏连接","zh-Hant":"遊戲連線","en":"Game connection","ja":"ゲーム接続"},

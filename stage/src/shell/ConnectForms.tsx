@@ -140,7 +140,8 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
       {/* AIRI runs in the desktop app and on any web page (chat and conversation there); on the web fold the switch under 高级选项 */}
       {features.vision || !features.airi
         ? <label className="switch"><span>{tr('会话优先使用 AIRI')}{!features.airi && <span className="desk-tag">{tr('桌面版')}</span>}</span><input type="checkbox" disabled={!features.airi} checked={features.airi && d.airi !== false} onChange={(e) => preferAiri(e.target.checked)} /><i /></label>
-        : <details className="advanced-options"><summary>{tr('高级选项')}</summary><label className="switch"><span>{tr('会话优先使用 AIRI')}</span><input type="checkbox" checked={d.airi !== false} onChange={(e) => preferAiri(e.target.checked)} /><i /></label></details>}
+        : <details className="advanced-options"><summary>{tr('高级选项')}</summary><label className="switch"><span>{tr('会话优先使用 AIRI')}</span><input type="checkbox" checked={d.airi !== false} onChange={(e) => preferAiri(e.target.checked)} /><i /></label><p className="hint">{tr('AIRI 需要时会先翻一下记忆，那一轮多调用一次模型。台上有几个 AI 角色都一样')}</p></details>}
+      {features.vision && features.airi && <p className="hint">{tr('AIRI 需要时会先翻一下记忆，那一轮多调用一次模型。台上有几个 AI 角色都一样')}</p>}
     </>}
     {st.err && <p className="hint error" role="alert">{st.err}</p>}
     {st.batch && <p className="hint" role="status">{tr('可以聊天，连接游戏或发送画面需要流式输出。')}</p>}
