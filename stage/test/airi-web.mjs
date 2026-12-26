@@ -69,6 +69,8 @@ try {
   browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   await context.addInitScript(() => {
+    // several AI characters on AIRI: chosen, as in the model settings
+    if (!localStorage.getItem('livliv-stage:brain-api')) localStorage.setItem('livliv-stage:brain-api', JSON.stringify({ kind: 'openai', provider: '', base: '', key: '', model: '', airiCast: true }))
     localStorage.setItem('livliv-stage:locale', 'zh-Hans'); localStorage.setItem('livliv-stage:coached', '1')
     window.__refused = []
     document.addEventListener('securitypolicyviolation', (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`))
@@ -260,7 +262,7 @@ try {
   const elsewhere = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   await elsewhere.addInitScript((base) => {
     localStorage.setItem('livliv-stage:locale', 'zh-Hans'); localStorage.setItem('livliv-stage:coached', '1')
-    localStorage.setItem('livliv-stage:brain', JSON.stringify({ kind: 'openai', provider: 'custom', base: base + '/own', key: 'test-only', model: 'own-model' }))
+    localStorage.setItem('livliv-stage:brain', JSON.stringify({ kind: 'openai', provider: 'custom', base: base + '/own', key: 'test-only', model: 'own-model', airiCast: true }))
   }, `http://127.0.0.1:${vitePort}`)
   const ownAsked = []
   await elsewhere.route('**/*', (route) => {

@@ -4,10 +4,10 @@ import { PRODUCT } from '../core/product'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, LoaderCircle, Lock, Play, RefreshCw } from 'lucide-react'
 import { getLocale, tr } from '../i18n'
-import { brainReady, clearBrainKey, listModels, previousModelConfig, providerOf, PROVIDERS, PROVIDERS_HERE, saveOwnModel, setAiri, testModel, useBrainConfig, useLivLiv, type ModelConfig } from '../brain'
+import { brainReady, clearBrainKey, listModels, previousModelConfig, providerOf, PROVIDERS, PROVIDERS_HERE, saveOwnModel, setAiri, testModel, useBrainConfig, useLivLiv, type AiriChoice, type ModelConfig } from '../brain'
 import { talk } from '../conversation'
 import { testAiriModel } from '../airiEngine'
-import { chooseEngine } from '../brains/select'
+import { chooseEngine, SEVERAL } from '../brains/select'
 import { features } from '../core/platform'
 import { demoFor } from '../demo'
 import { participants, store, useScene } from '../scene'
@@ -24,6 +24,16 @@ const speechDrafts = new Map<string, Pick<SpeechApi, 'base' | 'key' | 'model' | 
 /** under each key field: where the key is kept, and that what is said goes to the service chosen */
 const KeyHint = () => <p className="hint key-hint">{tr(features.shell ? '密钥只存在这台电脑上，由系统加密。台词和语音会发给你选的服务，费用由这家服务按用量收取。' : '密钥存在这个浏览器里，没有加密。台词和语音会发给你选的服务，费用由这家服务按用量收取。')}</p>
 
+/** AIRI preferred, and with several AI characters on the stage too; what its memory costs */
+const AiriSwitches = ({ d, set }: { d: ModelConfig; set: (choice: AiriChoice) => void }) => {
+  const on = features.airi && d.airi !== false
+  return <>
+    <label className="switch"><span>{tr('会话优先使用 AIRI')}{!features.airi && <span className="desk-tag">{tr('桌面版')}</span>}</span><input type="checkbox" disabled={!features.airi} checked={on} onChange={(e) => set({ airi: e.target.checked })} /><i /></label>
+    {on && <><label className="switch"><span>{tr('几个 AI 角色同台时也用')}</span><input type="checkbox" checked={d.airiCast ?? SEVERAL} onChange={(e) => set({ airiCast: e.target.checked })} /><i /></label>
+      <p className="hint">{tr('AIRI 需要时会先翻一下记忆，那一轮多调用一次模型')}</p></>}
+  </>
+}
+
 /** your own model for the AI characters' lines (a preset, or any OpenAI-compatible API); the demo is the row above
  *  it, where it may start. onPick: what is chosen now, saved or not. Saved while livliv.ai gives the text, it is kept
  *  for when that is off */
@@ -37,7 +47,7 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
     if (previousModelConfig().provider) return previousModelConfig()
     // none chosen yet: Bailian for Chinese, OpenAI for the other languages
     const q = (!getLocale().startsWith('zh') && PROVIDERS_HERE.find((x) => x.id === 'openai')) || PROVIDERS_HERE[0]
-    return { kind: 'openai', provider: q.id, base: q.base, key: '', model: q.defaultModel ?? '', ...(previousModelConfig().airi === false ? { airi: false } : {}) }
+    return { kind: 'openai', provider: q.id, base: q.base, key: '', model: q.defaultModel ?? '', ...(previousModelConfig().airi === false ? { airi: false } : {}), ...(previousModelConfig().airiCast !== undefined ? { airiCast: previousModelConfig().airiCast } : {}) }
   })
   const [models, setModels] = useState<string[]>([])
   const [st, setSt] = useState<{ busy?: 'list' | 'test' | 'demo'; ok?: number; batch?: boolean; err?: string }>({})
@@ -46,7 +56,7 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
   useEffect(() => () => { request.current?.abort() }, [])
   const change = (patch: Partial<ModelConfig>) => { request.current?.abort(); request.current = null; setSt({}); setModels([]); setD((value) => ({ ...value, ...patch })) }
   // livliv.ai's text has no 保存 of its own: with it on, the switch counts at once
-  const preferAiri = (on: boolean) => { change({ airi: on }); if (livlivText) setAiri(on) }
+  const preferAiri = (choice: AiriChoice) => { change(choice); if (livlivText) setAiri(choice) }
   const p = providerOf(d)
   const choose = (id: string) => {
     request.current?.abort(); request.current = null; fetchedFor.current = ''
@@ -110,7 +120,7 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
     } catch (error) { setSt({ err: (error as Error).message }) }
   }
   const savedModel = previousModelConfig()
-  const modelDirty = !demo && brainReady(d) && (d.provider !== savedModel.provider || d.base !== savedModel.base || d.key !== savedModel.key || d.model !== savedModel.model || (d.airi !== false) !== (savedModel.airi !== false))
+  const modelDirty = !demo && brainReady(d) && (d.provider !== savedModel.provider || d.base !== savedModel.base || d.key !== savedModel.key || d.model !== savedModel.model || (d.airiCast ?? SEVERAL) !== (savedModel.airiCast ?? SEVERAL) || (d.airi !== false) !== (savedModel.airi !== false))
   return <div className="model-form">
     {!noDemo && <div className="demo-launch"><div><b>{tr('三人聊天演示')}</b><span>{tr('无需密钥')}</span></div><button title={demoAvailable ? undefined : tr('打开演示舞台')} disabled={st.busy === 'demo'} onClick={() => void save(true)}>{st.busy === 'demo' ? <LoaderCircle size={14} className="spin" /> : <Play size={14} />}{tr('看演示')}</button></div>}
     <div className="providers">
@@ -138,10 +148,7 @@ export function ModelForm({ forStart, done, demoDone, onPick, onContinue, onDesk
         <datalist id="model-list">{models.map((m) => <option key={m} value={m} />)}</datalist>
       </label>
       {/* AIRI runs in the desktop app and on any web page (chat and conversation there); on the web fold the switch under 高级选项 */}
-      {features.vision || !features.airi
-        ? <label className="switch"><span>{tr('会话优先使用 AIRI')}{!features.airi && <span className="desk-tag">{tr('桌面版')}</span>}</span><input type="checkbox" disabled={!features.airi} checked={features.airi && d.airi !== false} onChange={(e) => preferAiri(e.target.checked)} /><i /></label>
-        : <details className="advanced-options"><summary>{tr('高级选项')}</summary><label className="switch"><span>{tr('会话优先使用 AIRI')}</span><input type="checkbox" checked={d.airi !== false} onChange={(e) => preferAiri(e.target.checked)} /><i /></label><p className="hint">{tr('AIRI 需要时会先翻一下记忆，那一轮多调用一次模型。台上有几个 AI 角色都一样')}</p></details>}
-      {features.vision && features.airi && <p className="hint">{tr('AIRI 需要时会先翻一下记忆，那一轮多调用一次模型。台上有几个 AI 角色都一样')}</p>}
+      {features.vision || !features.airi ? <AiriSwitches d={d} set={preferAiri} /> : <details className="advanced-options"><summary>{tr('高级选项')}</summary><AiriSwitches d={d} set={preferAiri} /></details>}
     </>}
     {st.err && <p className="hint error" role="alert">{st.err}</p>}
     {st.batch && <p className="hint" role="status">{tr('可以聊天，连接游戏或发送画面需要流式输出。')}</p>}

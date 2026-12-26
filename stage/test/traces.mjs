@@ -241,8 +241,8 @@ const stage = (page, o) => page.evaluate(async (o) => {
   if (o.topic) store.set({ topic: o.topic })
   // a web page's standard-engine traces stay on the standard engine here (AIRI on the web: test/airi-web.mjs); the desktop scenarios are AIRI's unless pinned to airi: false
   saveBrainConfig(o.brain === 'livliv'
-    ? { kind: 'livliv', ...(o.airi === false ? { airi: false } : {}) }
-    : { kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model', ...(o.airi !== undefined ? { airi: o.airi } : window.livlivDesktop ? {} : { airi: false }) })
+    ? { kind: 'livliv', airiCast: true, ...(o.airi === false ? { airi: false } : {}) }
+    : { kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model', airiCast: true, ...(o.airi !== undefined ? { airi: o.airi } : window.livlivDesktop ? {} : { airi: false }) })
   // livliv.ai's voices as chosen in 连接: on where a scenario's characters speak in them (never chosen, they stay off
   // beside the speech service set up below)
   ;(await import('/src/brain.ts')).setLivLiv({ voice: o.livlivVoice ?? (o.brain === 'livliv' || o.voice === 'livliv') })

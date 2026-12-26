@@ -205,7 +205,7 @@ try {
   await page.addInitScript((base) => {
     localStorage.setItem('livliv-stage:locale', 'zh-Hans')
     localStorage.setItem('livliv-stage:coached', '1')
-    localStorage.setItem('livliv-stage:brain', JSON.stringify({ kind: 'openai', provider: 'custom', base, key: '', model: 'rally-fixture' }))
+    localStorage.setItem('livliv-stage:brain', JSON.stringify({ kind: 'openai', provider: 'custom', base, key: '', model: 'rally-fixture', airiCast: true }))
     localStorage.setItem('livliv-stage:speech', JSON.stringify({ provider: 'custom', base, key: '', model: 'fixture', asr: 'fixture', voice: 'fixture' }))
   }, origin)
   await page.reload()

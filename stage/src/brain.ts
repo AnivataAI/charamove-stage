@@ -46,8 +46,10 @@ export type Ask = {
 }
 export interface Brain { reply(a: Ask, signal: AbortSignal): Promise<Reply> }
 
-export type ModelConfig = { kind: 'openai'; provider: string; base: string; key: string; model: string; airi?: boolean }
-export type LivLivConfig = { kind: 'livliv'; airi?: boolean }
+/** AIRI preferred (unless false), and with several AI characters too (brains/select.ts SEVERAL where nobody has said) */
+export type AiriChoice = { airi?: boolean; airiCast?: boolean }
+export type ModelConfig = { kind: 'openai'; provider: string; base: string; key: string; model: string } & AiriChoice
+export type LivLivConfig = { kind: 'livliv' } & AiriChoice
 export type BrainConfig = { kind: 'demo' } | ModelConfig | LivLivConfig
 
 import { PROVIDERS, type Provider } from './brains/providers'
@@ -113,7 +115,7 @@ function settleVoice() {
 }
 const voiceChosen = () => voiceSaved ?? false
 let own = loaded.own
-const livlivBrain = (): LivLivConfig => (own.airi === false ? { kind: 'livliv', airi: false } : LIVLIV_TEXT)
+const livlivBrain = (): LivLivConfig => own.airi === false || own.airiCast !== undefined ? { ...LIVLIV_TEXT, ...(own.airi === false ? { airi: false } : {}), ...(own.airiCast !== undefined ? { airiCast: own.airiCast } : {}) } : LIVLIV_TEXT
 const effective = (): BrainConfig => (choice.text && signedIn() ? livlivBrain() : own)
 /** what the AI characters think with now: livliv.ai's text, the model of one's own, or the demo (for this run) */
 let config: BrainConfig = effective()
@@ -185,8 +187,8 @@ export function saveOwnModel(c: ModelConfig) {
 }
 /** AIRI preferred or not while livliv.ai gives the text, saved at once: with no model of one's own the form has nothing
  *  else to save. It is kept with the model of one's own, and holds for both */
-export function setAiri(on: boolean) {
-  own = { ...own, airi: on }
+export function setAiri(airi: AiriChoice) {
+  own = { ...own, ...airi }
   try { void writeKeyed(choice.text ? LAST_MODEL : KEY, own) } catch { /* private mode */ }
   changed()
 }
@@ -194,7 +196,7 @@ export function setAiri(on: boolean) {
 export function saveBrainConfig(c: ModelConfig | LivLivConfig) {
   if (c.kind === 'openai') { own = c; choice = { ...choice, text: false }; keepText(false) }
   else {
-    own = { ...own, airi: c.airi }
+    own = { ...own, airi: c.airi, ...(c.airiCast !== undefined ? { airiCast: c.airiCast } : {}) }
     if (!choice.text) choice = { ...choice, text: features.points }
     keepText(choice.text)
   }

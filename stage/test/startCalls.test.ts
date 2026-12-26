@@ -82,7 +82,8 @@ test('a game goes to AIRI when the engine rule picks it, and is refused in words
   assert.equal(describe(startCalls(input('live', 'live', 'none', { ai: one, features: { airi: true, vision: true } }))), 'startLive(30m,100,warmup 0,text 0,airi {"windowId":""})', 'AIRI with no game')
   assert.equal(describe(startCalls(input('live', 'live', 'none', { ai: one, live: minecraft }))), 'blocked: 游戏需要内置 AIRI：{0} 网页版')
   assert.equal(describe(startCalls(input('live', 'live', 'none', { ai: one, features: { airi: true, vision: true }, live: { ...live, game: 'factorio', eventsPort: '0' } }))), 'blocked: 两个端口应连接同一个运行 Autorio 的存档。')
-  assert.equal(describe(startCalls(input('live', 'live', 'none', { features: { airi: true, vision: true } }))), 'startLive(30m,100,warmup 0,text 0,airi {"windowId":""})', 'two AI characters on desktop: AIRI too')
+  assert.equal(describe(startCalls(input('live', 'live', 'none', { brain: { ...model, airiCast: true }, features: { airi: true, vision: true } }))), 'startLive(30m,100,warmup 0,text 0,airi {"windowId":""})', 'two AI characters on desktop: AIRI too, where that is chosen')
+  assert.equal(describe(startCalls(input('live', 'live', 'none', { brain: { ...model, airiCast: false }, features: { airi: true, vision: true } }))), 'startLive(30m,100,warmup 0,text 0)')
   assert.equal(describe(startCalls(input('live', 'live', 'none', {
     features: { airi: true, vision: true },
     live: { ...live, game: 'minecraft', minecraftVision: true, actorId: 'kai', shareVision: true },

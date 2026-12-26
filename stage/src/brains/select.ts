@@ -3,8 +3,8 @@
 // only place that decides; it says why, for the console's status line.
 // AIRI runs when all of these hold: the desktop app (it has window capture), or a web page (livliv.ai/stage or a copy
 // hosted elsewhere) for chat and conversation (no window, no game there), a model of one's own (OpenAI-compatible),
-// one or more local AI characters on the stage (none a friend's), AIRI not switched off in the model settings (a
-// game or a window asks for AIRI whatever the switch says). livliv.ai's text is a model like one's own, and a livliv.ai
+// one or more local AI characters on the stage (none a friend's; several of them only where that is turned on, SEVERAL),
+// AIRI not switched off in the model settings (a game or a window asks for AIRI whatever the switches say). livliv.ai's text is a model like one's own, and a livliv.ai
 // voice is paid by the line however many sentences AIRI voices it in: AIRI is the engine wherever it fits.
 import { tr } from '../i18n'
 import type { BrainConfig } from '../brain'
@@ -22,8 +22,11 @@ export type Show = {
   needsAiri?: boolean
 }
 /** why: 'airi' when it runs on AIRI, else what stood in the way */
-export type EngineReason = 'airi' | 'web' | 'model' | 'none' | 'cast' | 'remote' | 'off' | 'target'
+export type EngineReason = 'airi' | 'web' | 'model' | 'none' | 'cast' | 'remote' | 'off' | 'several' | 'target'
 export type EngineChoice = { engine: 'standard' | 'airi'; reason: EngineReason }
+
+/** whether several AI characters run on AIRI where nobody has said */
+export const SEVERAL = false
 
 const standard = (reason: EngineReason): EngineChoice => ({ engine: 'standard', reason })
 
@@ -35,6 +38,7 @@ export function chooseEngine(brain: BrainConfig, cast: readonly Pick<CharacterIt
   if (!cast.length) return standard('none')
   if (cast.some((actor) => actor.remote)) return standard('remote')
   if ((brain.kind === 'openai' || brain.kind === 'livliv') && brain.airi === false && !show.needsAiri) return standard('off')
+  if (cast.length > 1 && !(brain.airiCast ?? SEVERAL) && !show.needsAiri && show.kind !== 'test') return standard('several')
   if (show.target && !cast.some((actor) => actor.id === show.target)) return standard('target')
   return { engine: 'airi', reason: 'airi' }
 }
@@ -52,6 +56,7 @@ export function engineReason(choice: EngineChoice, cast: number): string {
     case 'cast': return tr('{0} 个 AI 角色', cast)
     case 'remote': return tr('好友联播的角色')
     case 'off': return tr('AIRI 已关闭')
+    case 'several': return tr('{0} 个 AI 角色', cast)
     case 'target': return tr('选中的不是这位角色')
   }
 }
