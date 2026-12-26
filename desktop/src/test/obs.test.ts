@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { onThisComputer, readObsAddress, type ObsState } from '#protocol/obs'
-import { ANSWER, answer, obsHost, RETRY, type ObsSocket } from '../obs'
+import { ANSWER, answer, obsHost, STARTS, RETRY, type ObsSocket } from '../obs'
 import type { OutputWindow } from '../obsSetup'
 
 type Input = { kind: string; settings: Record<string, unknown>; muted: boolean; shown?: unknown }
@@ -116,6 +116,15 @@ test('on air: only as asked, with its time and lost frames; one OBS can\'t start
   await host.stream(false); await until((s) => s.stream.state === 'off'); assert.equal(host.state().stream.failed, false)
   obs.stream('STARTING'); await until((s) => s.stream.state === 'starting'); obs.stream('STOPPED'); await until((s) => s.stream.failed)
   assert.deepEqual([obs.names('StartStream').length, obs.names('StopStream').length], [1, 1])
+})
+
+test('a stream ended soon after it was started, or before it was on, is no start that failed', async (t) => {
+  const { obs, host, on, until } = await beside(t); await on()
+  assert.equal(await host.stream(true), true); await until((s) => s.stream.state === 'live'); await host.stream(false); await until((s) => s.stream.state === 'off')
+  const early = Date.now(); await new Promise((r) => setTimeout(r, STARTS + 200)); assert.equal(host.state().stream.failed, false, `after ${Date.now() - early} ms`)
+  await host.stream(true); await until((s) => s.stream.state === 'starting'); await host.stream(false); await until((s) => s.stream.state === 'off'); assert.equal(host.state().stream.failed, false, 'taken back')
+  // one that OBS itself gives up is
+  obs.stream('STARTING'); await until((s) => s.stream.state === 'starting'); obs.stream('STOPPED'); await until((s) => s.stream.failed)
 })
 
 test('a start OBS takes but doesn\'t make (no stream key) is said too', async (t) => {

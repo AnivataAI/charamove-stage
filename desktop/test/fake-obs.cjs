@@ -17,7 +17,7 @@ exports.fakeObs = async function fakeObs({ password = 'pass', platform = 'darwin
     close: () => new Promise((done) => { for (const c of server.clients) c.terminate(); server.close(() => done()) }),
   }
   const clients = new Set(), available = kinds ?? (platform === 'darwin' ? ['screen_capture', 'sck_audio_capture', 'window_capture'] : ['window_capture', 'wasapi_process_output_capture', 'wasapi_output_capture'])
-  let item = 0, loading = notReady, moving
+  let item = 0, loading = notReady, moving, starting
   const no = (code) => { throw Object.assign(new Error(String(code)), { code }) }
   const input = (name) => obs.inputs.get(name) ?? no(600), scene = (name) => obs.scenes.get(name) ?? no(600), free = (name) => { if (obs.inputs.has(name) || obs.scenes.has(name)) no(601) }
   const answers = {
@@ -46,8 +46,8 @@ exports.fakeObs = async function fakeObs({ password = 'pass', platform = 'darwin
     GetVideoSettings: () => ({ baseWidth: 1280, baseHeight: 720 }),
     SetCurrentProgramScene: ({ sceneName }) => { scene(sceneName); clearTimeout(moving); if (obs.transition) moving = setTimeout(() => obs.switchTo(sceneName), obs.transition); else obs.switchTo(sceneName) },
     GetStreamStatus: () => ({ outputActive: obs.live, outputReconnecting: false, outputDuration: obs.live ? 3_723_000 : 0, outputSkippedFrames: obs.live ? 20 : 0, outputTotalFrames: obs.live ? 1000 : 0 }),
-    StartStream: () => { if (streamKey) { obs.stream('STARTING'); setTimeout(() => obs.stream('STARTED'), 30) } },
-    StopStream: () => { obs.stream('STOPPING'); setTimeout(() => obs.stream('STOPPED'), 30) },
+    StartStream: () => { if (streamKey) { obs.stream('STARTING'); starting = setTimeout(() => obs.stream('STARTED'), 30) } },
+    StopStream: () => { clearTimeout(starting); obs.stream('STOPPING'); setTimeout(() => obs.stream('STOPPED'), 30) },
     GetInputPropertiesListPropertyItems: ({ inputName, propertyName }) => {
       if (propertyName === 'type') { input(inputName).looked = true; return { propertyItems: [0, 1, 2].map((itemValue) => ({ itemName: 'kind', itemValue, itemEnabled: true })) } }
       obs.crashed = true; for (const c of clients) c.terminate(); no(0) },

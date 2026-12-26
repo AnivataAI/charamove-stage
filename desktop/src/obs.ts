@@ -57,7 +57,9 @@ export function obsHost(deps: ObsDeps) {
   const set = (change: Partial<typeof live>) => { live = { ...live, ...change }; deps.tell(state()) }
   /** the scene OBS was told to go to and hasn't said it is on: it says so when its transition is over */
   let going = ''
-  const gone = (status: ObsState['status']) => { going = ''; set({ status, version: '', scenes: [], scene: '', own: null, stream: OFF }) }
+  /** a start that has yet to show; and a stream being ended from here, which is no start that failed */
+  let starts: ReturnType<typeof setTimeout> | undefined, ending = false
+  const gone = (status: ObsState['status']) => { going = ''; clearTimeout(starts); set({ status, version: '', scenes: [], scene: '', own: null, stream: OFF }) }
 
   type Line = { ask: Ask; end(): void }
   let line: Line | null = null, timer: ReturnType<typeof setTimeout> | undefined, turn = 0
@@ -121,7 +123,8 @@ export function obsHost(deps: ObsDeps) {
       if (type === 'CurrentProgramSceneChanged') { going = ''; set({ scene: string(data.sceneName) }) }
       else if (type === 'SceneListChanged' || type === 'SceneNameChanged' || type === 'CurrentSceneCollectionChanged') quietly(readScenes())
       else if (type === 'StreamStateChanged') {
-        const was = live.stream, failed = was.state === 'starting'
+        clearTimeout(starts)
+        const was = live.stream, failed = was.state === 'starting' && !ending
         const next: Record<string, ObsStream> = {
           OBS_WEBSOCKET_OUTPUT_STARTING: { ...OFF, state: 'starting' }, OBS_WEBSOCKET_OUTPUT_STARTED: { ...OFF, state: 'live' },
           OBS_WEBSOCKET_OUTPUT_RECONNECTING: { ...was, state: 'reconnecting' }, OBS_WEBSOCKET_OUTPUT_RECONNECTED: { ...was, state: 'live' },
@@ -129,6 +132,7 @@ export function obsHost(deps: ObsDeps) {
         }
         const now = next[string(data.outputState)]
         if (now) set({ stream: now })
+        if (data.outputState === 'OBS_WEBSOCKET_OUTPUT_STOPPED') ending = false
       } else if (type === 'ExitStarted') end()
     }
     line = { ask: () => Promise.reject(new ObsError(0)), end }
@@ -196,11 +200,12 @@ export function obsHost(deps: ObsDeps) {
     async stream(on: boolean): Promise<boolean> {
       const { state } = live.stream
       if (live.status !== 'on' || on !== (state === 'off')) return false
+      ending = !on; clearTimeout(starts)
       return ask(on ? 'StartStream' : 'StopStream').then(() => {
         // with no stream key OBS says yes, then asks for one in a window of its own and starts nothing
-        if (on) setTimeout(() => { if (live.status === 'on' && live.stream.state === 'off' && !live.stream.failed) set({ stream: { ...OFF, failed: true } }) }, STARTS)
+        if (on && live.stream.state === 'off') starts = setTimeout(() => { if (live.status === 'on' && live.stream.state === 'off' && !live.stream.failed) set({ stream: { ...OFF, failed: true } }) }, STARTS)
         return true
-      }, () => { set({ stream: { ...live.stream, failed: on } }); return false })
+      }, () => { ending = false; set({ stream: { ...live.stream, failed: on } }); return false })
     },
     close: leave,
   }
