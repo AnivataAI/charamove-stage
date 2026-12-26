@@ -32,7 +32,7 @@ export type ObsDeps = {
 /** how often OBS is looked for, a request's longest wait, how often a stream's numbers are read, how often an OBS
  *  still loading (207) is asked again, how soon a start that OBS took must show, and how long without a word from OBS,
  *  asked something every NUMBERS, before its connection counts as gone */
-export const RETRY = 4_000, ANSWER = 8_000, NUMBERS = 2_000, SOON = 500, STARTS = 5_000, SILENT = 10_000
+export const RETRY = 4_000, ANSWER = 8_000, NUMBERS = 2_000, SOON = 500, STARTS = 5_000, SILENT = 8_000
 const GENERAL = 1, SCENES = 4, OUTPUTS = 64, WRONG_PASSWORD = 4009, NOT_READY = 207
 const OFF: ObsStream = { state: 'off', time: 0, dropped: 0, failed: false }
 
