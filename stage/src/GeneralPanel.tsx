@@ -6,6 +6,7 @@ import { features } from './core/platform'
 import { useScene, participants } from './scene'
 import { talk } from './conversation'
 import { NeuroPanel } from './NeuroPanel'
+import { setAiLabel, useAiLabel } from './aiLabel'
 import { QUALITIES, setQuality, useQuality, type Quality } from './quality'
 import { LANGUAGES, setLocale, tr, useLocale, type Locale } from './i18n'
 import { ResetPreferences } from './ResetPreferences'
@@ -18,11 +19,13 @@ const REPO = 'https://github.com/livliv-dev/stage'
 const RELEASES = 'https://github.com/livliv-dev/stage/releases/latest'
 
 export function GeneralPanel({ onDesktop, onResetLayout }: { onDesktop?: () => void; onResetLayout: () => void }) {
-  const locale = useLocale(), quality = useQuality(), { scene } = useScene(), update = useAppUpdate()
+  const locale = useLocale(), quality = useQuality(), aiLabel = useAiLabel(), { scene } = useScene(), update = useAppUpdate()
   return <div className="general-panel">
     <section className="general-preferences">
       <label className="general-language"><span>{tr("界面语言")}</span><select className="language-select" value={locale} onChange={(event) => setLocale(event.target.value as Locale)}>{LANGUAGES.map((language) => <option key={language.id} value={language.id}>{language.label}</option>)}</select></label>
       <label className="general-language"><span>{tr("画面质量")}</span><select value={quality} onChange={(event) => setQuality(event.target.value as Quality)}>{QUALITIES.map((q) => <option key={q.id} value={q.id}>{tr(q.label)}</option>)}</select></label>
+      {features.host !== 'site' && <><label className="switch"><span>{tr('标出「AI 主播」')}</span><input type="checkbox" checked={aiLabel} onChange={(event) => setAiLabel(event.target.checked)} /><i /></label>
+        <p className="hint">{tr('台上有 AI 角色时，在画面左上角标出来，OBS 和录像里也有。有的直播平台要求这样做。')}</p></>}
     </section>
     {features.shell ? <>
       <NetworkPanel />

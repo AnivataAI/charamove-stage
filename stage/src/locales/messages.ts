@@ -4278,6 +4278,8 @@ export const messages: Record<string, Record<'zh-Hans' | 'zh-Hant' | 'en' | 'ja'
   "已校准": {"zh-Hans": "已校准", "zh-Hant": "已校準", "en": "Calibrated", "ja": "調整済み"},
   "导出": {"zh-Hans": "导出", "zh-Hant": "匯出", "en": "Export", "ja": "エクスポート"},
   "表情强度": {"zh-Hans": "表情强度", "zh-Hant": "表情強度", "en": "Expression strength", "ja": "表情の強さ"},
+  "标出「AI 主播」": {"zh-Hans": "标出「AI 主播」", "zh-Hant": "標出「AI 主播」", "en": "Show an “AI streamer” label", "ja": "「AI配信者」と表示する"},
+  "台上有 AI 角色时，在画面左上角标出来，OBS 和录像里也有。有的直播平台要求这样做。": {"zh-Hans": "台上有 AI 角色时，在画面左上角标出来，OBS 和录像里也有。有的直播平台要求这样做。", "zh-Hant": "台上有 AI 角色時，在畫面左上角標出來，OBS 和錄影裡也有。有的直播平台要求這樣做。", "en": "In the top left corner while an AI character is on stage, in OBS and recordings too. Some streaming platforms ask for it.", "ja": "AI キャラクターがいるとき、画面の左上に表示します。OBS と録画にも入ります。表示を求める配信サービスもあります。"},
   "画面质量": {"zh-Hans": "画面质量", "zh-Hant": "畫面品質", "en": "Picture quality", "ja": "画質"},
   "省电（角色 30 帧）": {"zh-Hans": "省电（角色 30 帧）", "zh-Hant": "省電（角色 30 幀）", "en": "Save power (characters at 30 fps)", "ja": "省電力（キャラクターは 30 fps）"},
   "清晰": {"zh-Hans": "清晰", "zh-Hant": "清晰", "en": "Sharp", "ja": "高画質"},
