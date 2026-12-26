@@ -35,6 +35,21 @@ test('failed Twitch connections retry after 2, 4, 8 … seconds, at most a minut
   const count = Socket.all.length; t.mock.timers.tick(30_000)
   assert.equal(Socket.all.length, count); assert.equal(chatState().status, 'off')
 })
+test('a Twitch line gone silent with its socket open is asked, then given up and made again; one that answers stays', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  connectTwitch('silent'); const first = Socket.all.at(-1)!, count = Socket.all.length
+  first.close = () => {}  // half open: the browser says nothing of it for a long while
+  first.onopen?.(); first.message(':ok!ok JOIN #silent'); assert.equal(chatState().status, 'on')
+  const pings = () => first.sent.filter((s) => s.startsWith('PING')).length
+  t.mock.timers.tick(59_000); assert.equal(pings(), 0); first.message('PING :tmi.twitch.tv'); t.mock.timers.tick(59_000); assert.equal(pings(), 0, 'heard from meanwhile')
+  t.mock.timers.tick(1_000); assert.equal(pings(), 1); t.mock.timers.tick(5_000); first.message(':tmi.twitch.tv PONG tmi.twitch.tv :livliv'); t.mock.timers.tick(20_000)
+  assert.deepEqual([chatState().status, Socket.all.length], ['on', count])
+  t.mock.timers.tick(60_000); assert.equal(pings(), 2); t.mock.timers.tick(10_000); assert.deepEqual([chatState().status, chatState().rooms.twitch.error], ['connecting', tr('连接中断，') + 2 + tr(' 秒后重试')])
+  t.mock.timers.tick(2_000); assert.equal(Socket.all.length, count + 1)
+  first.message('@id=late :viewer!viewer PRIVMSG #silent :late'); first.onclose?.(); assert.equal(Socket.all.length, count + 1, 'the old one has no say')
+  const second = Socket.all.at(-1)!; second.onopen?.(); second.message(':ok!ok JOIN #silent'); assert.equal(chatState().status, 'on')
+  disconnect(); const sent = second.sent.length; t.mock.timers.tick(200_000); assert.deepEqual([second.sent.length, Socket.all.length], [sent, count + 1], 'let go: no more of it')
+})
 test('a stale socket cannot change the new connection, and the IRC id deduplicates messages', () => {
   connectTwitch('first'); const old = Socket.all.at(-1)!
   connectTwitch('second'); const current = Socket.all.at(-1)!
