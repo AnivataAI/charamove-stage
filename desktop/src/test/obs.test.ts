@@ -26,7 +26,7 @@ async function beside(t: TestContext, options: { platform?: string; [key: string
 
 test('an address: a host, its port or OBS\'s own; and whether it is this computer', () => {
   for (const [typed, address] of [['', '127.0.0.1:4455'], [' ws://192.168.1.5 ', '192.168.1.5:4455'], ['Desk.local:4460', 'desk.local:4460'], ['[::1]:4455', '[::1]:4455']]) assert.equal(readObsAddress(typed), address, typed)
-  for (const bad of ['a b', 'host:0', 'host:99999', 'http://x/y', 'user@host', 'x:1:2', null, 4]) assert.equal(readObsAddress(bad), null, String(bad))
+  for (const bad of ['a b', 'host:0', 'host:99999', 'http://x/y', 'user@host', 'x:1:2', '192.168.1.300', '192.168.1', '1.2.3.4.5', null, 4]) assert.equal(readObsAddress(bad), null, String(bad))
   assert.deepEqual(['127.0.0.1:4455', 'localhost:1', '[::1]:2', '192.168.1.5:4455', '127.0.0.1.evil.example:4455'].map(onThisComputer), [true, true, true, false, false])
 })
 

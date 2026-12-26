@@ -40,6 +40,9 @@ export function readObsAddress(value: unknown): string | null {
   const text = value.trim().replace(/^wss?:\/\//i, '').replace(/\/$/, '')
   if (!text) return OBS_ADDRESS
   const m = /^(\[[0-9a-f:]+\]|[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)(?::(\d{1,5}))?$/i.exec(text), port = m?.[2] ? +m[2] : 4455
+  // digits and dots alone are an IP address, and there is no 192.168.1.300
+  const digits = m && /^[\d.]+$/.test(m[1]), parts = m?.[1].split('.') ?? []
+  if (digits && (parts.length !== 4 || parts.some((n) => !n || +n > 255))) return null
   return m && port > 0 && port < 65536 ? `${m[1].toLowerCase()}:${port}` : null
 }
 export const onThisComputer = (address: string) => /^(127\.\d+\.\d+\.\d+|localhost|\[::1\]):\d+$/.test(address)

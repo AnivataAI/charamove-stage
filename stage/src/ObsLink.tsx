@@ -48,7 +48,7 @@ export function ObsLink() {
           <button type="submit">{tr('连接')}</button>
         </form>
         <details className="obs-address"><summary>{tr('端口改过，或 OBS 在别的电脑上')}</summary>
-          <label className="field"><span>{tr('地址')}</span><input value={address ?? obs.address} placeholder={OBS_ADDRESS} onChange={(e) => setAddress(e.target.value)} /></label>
+          <label className="field"><span>{tr('地址')}</span><input value={address ?? obs.address} placeholder={OBS_ADDRESS} aria-invalid={bad} onChange={(e) => { setAddress(e.target.value); setBad(false) }} onBlur={(e) => setBad(!readObsAddress(e.target.value))} /></label>
           {obs.password && <button className="link" onClick={() => void app.forget().then(heard)}>{tr('忘掉保存的密码')}</button>}
         </details>
         {bad && <p className="hint error" role="status">{tr('地址不对，例如 {0}', OBS_ADDRESS)}</p>}
