@@ -52,6 +52,6 @@ try {
   const waiting = () => page.evaluate(() => new Promise((done) => { const open = indexedDB.open('livliv-stage'); open.onsuccess = () => { const all = open.result.transaction('assets').objectStore('assets').getAllKeys(); all.onsuccess = () => { open.result.close(); done(all.result.filter((k) => String(k).startsWith('drawn:')).length) } } }))
   service.answer = () => null; await panel.getByRole('tab', { name: '生成整套画面', exact: true }).click(); await images(3)
   await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (value, ...rest) { if (String(value?.key).startsWith('drawn:')) throw new DOMException('no room', 'QuotaExceededError'); return put.call(this, value, ...rest) } })
-  await kit.getByRole('textbox').fill('夜里的小卧室'); await button('先画 3 张样图').click(); await kit.getByText(/没能存进这台电脑/).waitFor(); await idle(); assert.equal(await waiting(), 2)
+  await kit.getByRole('textbox').fill('夜里的小卧室'); await button('重新画三张').click(); await kit.getByText(/没能存进这台电脑/).waitFor(); await idle(); assert.equal(await waiting(), 2)
   assert.deepEqual(errors, []); console.log(JSON.stringify({ ok: true, drawn: drawn.length, pictures: once }))
 } catch (error) { await opened.page?.screenshot({ path: join(tmpdir(), 'kit-kept-failed.png') }).catch(() => {}); throw error } finally { await opened.close?.() }
