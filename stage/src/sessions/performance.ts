@@ -108,8 +108,9 @@ function listenTo(speaker: CharacterItem | null, line: Line, seconds: number) {
 }
 
 /** the hooks a line said by an AI character gives its turn: before it starts (a wait and a check, which may throw: it
- *  is not said), as it starts and ends */
-export type LineSpeech = { beforeStart(): Promise<void>; onStart(): void; onEnd(cancelled: boolean): void; final: boolean }
+ *  is not said), as it starts and ends. `cuttable`: whether another AI character may cut into it (AI 抢话); a turn said
+ *  a sentence at a time gives true, and it is drawn once for the whole turn; left out, every line draws */
+export type LineSpeech = { beforeStart(): Promise<void>; onStart(): void; onEnd(cancelled: boolean): void; final: boolean; cuttable?: boolean }
 
 /** a line said: by its character (in its voice, or shown only), or by the narrator (shown only). AI lines may be
  *  cut off part way (interrupt), yours may cut theirs. `ready`: its voice, made already (an AI line's, while it
@@ -137,8 +138,9 @@ export async function deliver(line: Line, c: CharacterItem | null, signal: Abort
   if (c && !line.human) ahead?.started()
   const t = store.get().talk
   const others = voices().filter((x) => x.lines === 'ai' && x.id !== c?.id)
-  if (c && !line.human && line.demo === undefined && t.interrupt && others.length && line.text.length >= 14 && chance() < [0, 0.2, 0.45][t.interrupt]) {
-    cutTimer = clock.timeout(() => cut(line.id, false, ahead), seconds * (0.5 + chance() * 0.25) * 1000)
+  if (c && !line.human && line.demo === undefined && speech?.cuttable !== false && t.interrupt && others.length && line.text.length >= 14) {
+    if (speech?.cuttable) speech.cuttable = false
+    if (chance() < [0, 0.2, 0.45][t.interrupt]) cutTimer = clock.timeout(() => cut(line.id, false, ahead), seconds * (0.5 + chance() * 0.25) * 1000)
   }
   try {
     const interrupted = () => cut(line.id, true, ahead)

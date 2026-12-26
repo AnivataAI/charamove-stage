@@ -24,7 +24,10 @@ try {
   const origin = 'http://127.0.0.1:' + port
   browser = await chromium.launch({ args: FLAGS })
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  await context.addInitScript(() => { localStorage.setItem('livliv-stage:locale', 'zh-Hans'); localStorage.setItem('livliv-stage:coached', '1') })
+  await context.addInitScript(() => {
+    localStorage.setItem('livliv-stage:locale', 'zh-Hans'); localStorage.setItem('livliv-stage:coached', '1')
+    localStorage.setItem('livliv-stage:brain-api', JSON.stringify({ kind: 'openai', provider: '', base: '', key: '', model: '', airi: false }))
+  })
   await context.route('**/*', async (route) => {
     const req = route.request(), url = new URL(req.url())
     if (url.pathname === '/api/me') return route.fulfill({ json: { signed_in: true, email: 'member@example.test', points: 10, plan: 'plus', record_seconds: 300, record_mark: false, stage_line_points: 0.5, stage_silent_free: true } })
@@ -128,7 +131,7 @@ try {
   // sentence, its three /say calls under one line id (paid once)
   {
     await patchAll({ ids, patch: { muted: false } }); await patchAll({ ids, patch: 'livliv' })
-    await page.evaluate(async () => { const b = await import('/src/brain.ts'); b.saveBrainConfig({ kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model' }); b.setLivLiv({ voice: true }) })
+    await page.evaluate(async () => { const b = await import('/src/brain.ts'); b.saveBrainConfig({ kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model', airi: false }); b.setLivLiv({ voice: true }) })
     // Space with a model of one's own but livliv.ai's voices: every line would be a paid /say, so Space starts nothing
     said.length = 0
     await page.evaluate(() => document.activeElement?.blur?.()); await page.keyboard.press('Space')
@@ -145,7 +148,7 @@ try {
     await page.evaluate(() => window.__stage.talk.stop())
     assert.equal(said.length, 3, 'a /say a sentence: ' + JSON.stringify(said))
     assert.ok(lineIds[0] && lineIds.every((id) => id === lineIds[0]), 'all under one line id: ' + JSON.stringify(lineIds))
-    await page.evaluate(async () => (await import('/src/brain.ts')).saveBrainConfig({ kind: 'livliv' }))
+    await page.evaluate(async () => (await import('/src/brain.ts')).saveBrainConfig({ kind: 'livliv', airi: false }))
   }
   // offline: a line the site never answers says so in words, never the browser's "Failed to fetch"
   {
@@ -189,7 +192,7 @@ try {
     await page.evaluate(() => window.__stage.talk.stop())
     await patchAll({ ids, patch: 'system' })
     await page.evaluate(async () => {
-      (await import('/src/brain.ts')).saveBrainConfig({ kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model' })
+      (await import('/src/brain.ts')).saveBrainConfig({ kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model', airi: false })
       window.__stage.store.setTalk({ goal: 'chat', audience: 'me', you: 'handsfree' })
     })
     await page.evaluate(() => document.activeElement?.blur?.()); await page.keyboard.press('Space')

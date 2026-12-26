@@ -239,16 +239,18 @@ const stage = (page, o) => page.evaluate(async (o) => {
   store.select(null)
   store.setTalk({ order: 'free', interrupt: 0, cutIn: false, danmaku: 0, language: 'zh', ...o.talk })
   if (o.topic) store.set({ topic: o.topic })
-  // a web page's chats stay on the standard engine here (AIRI on the web: test/airi-web.mjs); the desktop scenarios are AIRI's
-  saveBrainConfig(o.brain === 'livliv' ? { kind: 'livliv' } : { kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model', ...(window.livlivDesktop ? {} : { airi: false }) })
+  // a web page's standard-engine traces stay on the standard engine here (AIRI on the web: test/airi-web.mjs); the desktop scenarios are AIRI's unless pinned to airi: false
+  saveBrainConfig(o.brain === 'livliv'
+    ? { kind: 'livliv', ...(o.airi === false ? { airi: false } : {}) }
+    : { kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model', ...(o.airi !== undefined ? { airi: o.airi } : window.livlivDesktop ? {} : { airi: false }) })
   // livliv.ai's voices as chosen in 连接: on where a scenario's characters speak in them (never chosen, they stay off
   // beside the speech service set up below)
   ;(await import('/src/brain.ts')).setLivLiv({ voice: o.livlivVoice ?? (o.brain === 'livliv' || o.voice === 'livliv') })
   saveSpeech({ provider: 'openai', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-tts', voice: 'alloy', asr: 'fixture-asr' })
-  for (const { scope, text } of o.memories ?? []) {
-    const profileId = store.get().items.find((item) => item.id === ids[o.cast[0]]).profileId
+  for (const { who, scope, text } of o.memories ?? []) {
+    const profileId = store.get().items.find((item) => item.id === ids[who ?? o.cast[0]]).profileId
     const entry = await memory.remember({ profileId, scope, text })
-    trace.memories.push({ id: entry.id, text: entry.text, label: `${scope}: ${text}` })
+    trace.memories.push({ id: entry.id, text: entry.text, label: `${who ? who + ' ' : ''}${scope}: ${text}` })
   }
   return ids
 }, o)
@@ -435,10 +437,10 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'livliv-points', about: 'Desktop, signed in, livliv.ai on: 对谈 on livliv.ai\'s text, written from Stage\'s card with its memories, each line voiced whole by one /say call',
+    name: 'livliv-points', about: 'Desktop, signed in, livliv.ai on (standard engine, airi off): 对谈 on livliv.ai\'s text, written from Stage\'s card with its memories, each line voiced whole by one /say call',
     desktop: true, signedIn: true,
     async run(page) {
-      await stage(page, { cast: ['Nana', 'Kai'], brain: 'livliv', voice: 'livliv', livliv: true, talk: { order: 'round' }, memories: MEMORIES })
+      await stage(page, { cast: ['Nana', 'Kai'], brain: 'livliv', airi: false, voice: 'livliv', livliv: true, talk: { order: 'round' }, memories: MEMORIES })
       await ready(page)
       await page.evaluate(() => window.__stage.talk.setLimit(2))
       await begin(page)
@@ -668,6 +670,82 @@ const SCENARIOS = [
       await page.waitForFunction(() => { const c = window.__stage.conversation(); return c.scope === 'public' && !!c.sessionId && c.waitingInput && !c.speaking && !c.thinking })
       await say(page, '现在在录像')
       await page.evaluate(() => window.__stage.talk.stop())
+      await idle(page)
+    },
+  },
+  {
+    name: 'airi-duet', about: 'Desktop, two AI characters on AIRI: 对谈 in round order (limit 3), each character keeping its own memories (Kai reading a long memory via tool) and hearing the co-star\'s lines as context',
+    desktop: true,
+    async run(page) {
+      await stage(page, {
+        cast: ['Nana', 'Kai'], talk: { order: 'round' }, topic: '周末去哪里',
+        memories: [
+          { who: 'Nana', scope: 'private', text: 'Nana私下想去海边画日落' },
+          { who: 'Kai', scope: 'private', text: 'Kai私下的长记忆：' + '他周末想在街角咖啡馆通关复古像素游戏，'.repeat(8) },
+        ],
+      })
+      await ready(page)
+      await page.evaluate(() => window.__stage.talk.setLimit(3))
+      await begin(page)
+      await page.evaluate(() => window.__stage.talk.start())
+      await page.waitForFunction(() => window.__stage.conversation().running)
+      await idle(page)
+    },
+  },
+  {
+    name: 'airi-duet-say', about: 'Desktop, two AI characters on AIRI: 对谈 (round order, limit 3), and you type a line while the first turn is said with 你插话时 on 等这句说完: the turn is said to its end, your line follows, and the next character answers it',
+    desktop: true,
+    async run(page) {
+      await stage(page, { cast: ['Nana', 'Kai'], talk: { order: 'round' }, topic: '周末去哪里' })
+      await ready(page)
+      await page.evaluate(() => window.__stage.talk.setLimit(3))
+      await begin(page)
+      await page.evaluate(() => window.__stage.talk.start())
+      await linesSaid(page, 1)
+      await page.evaluate(() => window.__stage.talk.say('等等我'))
+      await idle(page)
+    },
+  },
+  {
+    name: 'airi-multi-chat', about: 'Desktop, two AI characters on AIRI: 持续聊天 with Nana and Kai, addressing Kai by name so Kai answers with his own memories while Nana keeps hers',
+    desktop: true,
+    async run(page) {
+      await stage(page, {
+        cast: ['Nana', 'Kai'],
+        memories: [
+          { who: 'Nana', scope: 'private', text: 'Nana的暗号是橘猫' },
+          { who: 'Kai', scope: 'private', text: 'Kai的暗号是手冲咖啡' },
+        ],
+      })
+      await ready(page)
+      await begin(page)
+      await page.evaluate(() => window.__stage.talk.startChat())
+      await waiting(page)
+      await say(page, 'Kai，周末去哪好')
+      await page.evaluate(() => window.__stage.talk.stop())
+      await idle(page)
+    },
+  },
+  {
+    name: 'airi-multi-live', about: 'Desktop, two AI hosts on AIRI: AI 直播 answers two viewers in alternating turns with public memories only, stopping at generation limit (2)',
+    desktop: true,
+    async run(page) {
+      await stage(page, {
+        cast: ['Nana', 'Kai'],
+        memories: [
+          { who: 'Nana', scope: 'private', text: 'Nana私密设定不能上直播' },
+          { who: 'Nana', scope: 'public', text: 'Nana公开爱好是画猫' },
+          { who: 'Kai', scope: 'private', text: 'Kai私密设定不能上直播' },
+          { who: 'Kai', scope: 'public', text: 'Kai公开爱好是复古游戏' },
+        ],
+      })
+      await ready(page)
+      await begin(page)
+      await page.evaluate(() => window.__stage.talk.startLive({ minutes: 5, maxGenerations: 2, warmupSeconds: 0, textOnly: false, airi: { windowId: '' } }))
+      await page.waitForFunction(() => window.__stage.conversation().running && window.__stage.conversation().waitingAudience)
+      await page.evaluate(async () => (await import('/src/danmaku.ts')).simulate('Aki', '两位主播晚上好'))
+      await page.waitForFunction(() => { const c = window.__stage.conversation(); return c.turns >= 1 && c.waitingAudience && !c.speaking && !c.thinking })
+      await page.evaluate(async () => (await import('/src/danmaku.ts')).simulate('Mio', '今天玩什么游戏'))
       await idle(page)
     },
   },

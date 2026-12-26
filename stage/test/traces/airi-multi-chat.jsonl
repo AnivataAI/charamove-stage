@@ -1,0 +1,21 @@
+{"scenario":"airi-multi-chat","about":"Desktop, two AI characters on AIRI: 持续聊天 with Nana and Kai, addressing Kai by name so Kai answers with his own memories while Nana keeps hers"}
+{"t":"record","scope":"private","earlier":0}
+{"t":"start","mode":"chat","scope":"private","engine":"airi"}
+{"t":"record","scope":"private","earlier":0}
+{"t":"model","engine":"airi","speaker":"Nana","scope":"private","memories":["Nana private: Nana的暗号是橘猫"],"input":"Start a short, lively conversation with the user and Kai."}
+{"t":"voice","via":"api","text":"Nana的第1句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Nana","text":"Nana的第1句。","scope":"private"}
+{"t":"save","scope":"private","lines":1}
+{"t":"line","from":"ai","name":"Nana","text":"我接着说下去。","scope":"private"}
+{"t":"save","scope":"private","lines":2}
+{"t":"line","from":"you","name":"我","text":"Kai，周末去哪好","scope":"private"}
+{"t":"save","scope":"private","lines":3}
+{"t":"model","engine":"airi","speaker":"Kai","scope":"private","memories":["Kai private: Kai的暗号是手冲咖啡"],"input":"Kai，周末去哪好"}
+{"t":"voice","via":"api","text":"Kai的第1句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Kai","text":"Kai的第1句。","scope":"private"}
+{"t":"save","scope":"private","lines":4}
+{"t":"line","from":"ai","name":"Kai","text":"我接着说下去。","scope":"private"}
+{"t":"save","scope":"private","lines":5}
+{"t":"end","mode":"chat","scope":"private","turns":2,"generations":2}

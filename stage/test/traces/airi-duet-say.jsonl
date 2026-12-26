@@ -1,0 +1,27 @@
+{"scenario":"airi-duet-say","about":"Desktop, two AI characters on AIRI: 对谈 (round order, limit 3), and you type a line while the first turn is said with 你插话时 on 等这句说完: the turn is said to its end, your line follows, and the next character answers it"}
+{"t":"record","scope":"private","earlier":0}
+{"t":"start","mode":"conversation","scope":"private","engine":"airi"}
+{"t":"model","engine":"airi","speaker":"Kai","scope":"private","memories":[],"input":"Open a lively conversation with Nana about the topic."}
+{"t":"voice","via":"api","text":"Kai的第1句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Kai","text":"Kai的第1句。","scope":"private"}
+{"t":"save","scope":"private","lines":1}
+{"t":"line","from":"ai","name":"Kai","text":"我接着说下去。","scope":"private"}
+{"t":"save","scope":"private","lines":2}
+{"t":"line","from":"you","name":"旁白","text":"等等我","scope":"private"}
+{"t":"save","scope":"private","lines":3}
+{"t":"model","engine":"airi","speaker":"Nana","scope":"private","memories":[],"input":"旁白: 等等我"}
+{"t":"voice","via":"api","text":"Nana的第1句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Nana","text":"Nana的第1句。","scope":"private"}
+{"t":"save","scope":"private","lines":4}
+{"t":"line","from":"ai","name":"Nana","text":"我接着说下去。","scope":"private"}
+{"t":"save","scope":"private","lines":5}
+{"t":"model","engine":"airi","speaker":"Kai","scope":"private","memories":[],"input":"Nana: Nana的第1句。 我接着说下去。"}
+{"t":"voice","via":"api","text":"Kai的第3句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Kai","text":"Kai的第3句。","scope":"private"}
+{"t":"save","scope":"private","lines":6}
+{"t":"line","from":"ai","name":"Kai","text":"我接着说下去。","scope":"private"}
+{"t":"save","scope":"private","lines":7}
+{"t":"end","mode":"conversation","scope":"private","turns":3,"generations":0}

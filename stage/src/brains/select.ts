@@ -2,8 +2,8 @@
 // chat runtime streams a reply sentence by sentence, reads memories by tool, sees a window, plays a game). This is the
 // only place that decides; it says why, for the console's status line.
 // AIRI runs when all of these hold: the desktop app (it has window capture), or a web page (livliv.ai/stage or a copy
-// hosted elsewhere) for 持续聊天 (no window, no game there), a model of one's own (OpenAI-compatible),
-// one AI character on the stage and a local one (not a friend's), AIRI not switched off in the model settings (a
+// hosted elsewhere) for chat and conversation (no window, no game there), a model of one's own (OpenAI-compatible),
+// one or more local AI characters on the stage (none a friend's), AIRI not switched off in the model settings (a
 // game or a window asks for AIRI whatever the switch says). livliv.ai's text is a model like one's own, and a livliv.ai
 // voice is paid by the line however many sentences AIRI voices it in: AIRI is the engine wherever it fits.
 import { tr } from '../i18n'
@@ -11,9 +11,9 @@ import type { BrainConfig } from '../brain'
 import type { Features } from '../core/platform'
 import type { CharacterItem } from '../scene'
 
-/** what is starting: 持续聊天, AI 直播, or the model card's test of the model */
+/** what is starting: 角色之间聊, 持续聊天, AI 直播, or the model card's test of the model */
 export type Show = {
-  kind: 'chat' | 'live' | 'test'
+  kind: 'conversation' | 'chat' | 'live' | 'test'
   /** 持续聊天 with this character (its card, the Neuro panel) */
   target?: string
   /** AI 直播 with subtitles only */
@@ -30,14 +30,12 @@ const standard = (reason: EngineReason): EngineChoice => ({ engine: 'standard', 
 /** the engine for this session, and why. `cast`: the AI characters on the stage */
 export function chooseEngine(brain: BrainConfig, cast: readonly Pick<CharacterItem, 'id' | 'remote' | 'muted'>[], show: Show, features: Pick<Features, 'airi' | 'vision'>): EngineChoice {
   if (!features.airi) return standard('web')
-  if (show.kind === 'live' && !features.vision) return standard('web')  // the web build: AIRI for 持续聊天 only
+  if (show.kind === 'live' && !features.vision) return standard('web')  // the web build: AIRI for chat and conversation, no window or game
   if (brain.kind === 'demo') return standard('model')
   if (!cast.length) return standard('none')
-  if (cast.length > 1) return standard('cast')
-  const [actor] = cast
-  if (actor.remote) return standard('remote')
-  if (brain.kind === 'openai' && brain.airi === false && !show.needsAiri) return standard('off')
-  if (show.target && show.target !== actor.id) return standard('target')
+  if (cast.some((actor) => actor.remote)) return standard('remote')
+  if ((brain.kind === 'openai' || brain.kind === 'livliv') && brain.airi === false && !show.needsAiri) return standard('off')
+  if (show.target && !cast.some((actor) => actor.id === show.target)) return standard('target')
   return { engine: 'airi', reason: 'airi' }
 }
 

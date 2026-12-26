@@ -1,8 +1,9 @@
-// AIRI on livliv.ai/stage, for 持续聊天 only, checked on the site's build: built as `npm run build:site` builds it (base
-// /stage/, VITE_STAGE_HOST=livliv, code-split), in development mode for the test hook (as the desktop checks build it),
-// and served with the Content-Security-Policy livliv.ai sends with it. One AI character's chat runs on AIRI with
-// livliv.ai's text (streamed, each reply voiced by livliv.ai as one line) and with a model of one's own that the page's
-// policy lets it call; AIRI's core loads only on the first AIRI turn, and nothing it does is refused by the policy.
+// AIRI on livliv.ai/stage, for 持续聊天 and 角色之间聊 (one or several local AI characters), checked on the site's build:
+// built as `npm run build:site` builds it (base /stage/, VITE_STAGE_HOST=livliv, code-split), in development mode for the
+// test hook (as the desktop checks build it), and served with the Content-Security-Policy livliv.ai sends with it. One or
+// more AI characters' chats and duets run on AIRI with livliv.ai's text (streamed, each reply voiced by livliv.ai as one
+// line) and with a model of one's own that the page's policy lets it call; AIRI's core loads only on the first AIRI turn,
+// and nothing it does is refused by the policy.
 // livliv.ai's own refusals read in its words (an account under 18), a key refused by one's own model in a few, from the
 // model card's 测试 too. AI 直播 stays on the standard engine, and its 直播间 card offers no window or game. The site
 // and the model are faked: nothing is spent. A copy hosted elsewhere (the dev server) runs 持续聊天 on AIRI too.
@@ -77,7 +78,7 @@ try {
     if (url.origin === origin && path === '/api/me') return route.fulfill({ json: { signed_in: true, email: 'member@example.test', points: 100, plan: 'free' } })
     if (url.origin === origin && path === '/api/stage/v1/chat/completions') {
       const body = req.postDataJSON()
-      asked.push({ where: 'livliv', stream: !!body.stream, body })
+      asked.push({ where: 'livliv', stream: !!body.stream, body, at: Date.now() })
       if (refuse) return route.fulfill({ status: refuse, json: { detail: '聊天功能仅面向年满 18 周岁的用户' } })
       return route.fulfill(reply(body))
     }
@@ -130,6 +131,7 @@ try {
   assert.ok(said.length >= 4 && said.every((s) => s.stage === true && s.line), 'voiced by livliv.ai, as Stage\'s, by the line: ' + JSON.stringify(said))
   const lines = new Set(said.map((s) => s.line))
   assert.equal(lines.size, 2, 'two replies (the opening and the answer), each one line however many sentences: ' + JSON.stringify([...lines]))
+  assert.ok(asked.every((a) => !/Co-stars sharing the stage/.test(JSON.stringify(a.body.messages[0]))), 'one AI character is told of no co-stars, also once you have spoken')
 
   // an output comes on (a recording) in a private AIRI chat: the next turn is public, with public memories only
   await page.evaluate(async () => {
@@ -153,10 +155,57 @@ try {
   await page.waitForFunction(() => { const c = window.__stage.conversation(); return c.waitingInput && !c.speaking && c.lines.some((l) => l.human && l.text === '现在在录像') && !c.lines.at(-1).human })
   assert.ok(asked.length, 'AIRI answered in public')
   assert.ok(asked.every((a) => /公开的爱好是猫/.test(system(a)) && !/私下的暗号是木瓜/.test(system(a)) && !JSON.stringify(a.body.messages).includes(privately)), 'public: the public memory only')
-  await page.evaluate(async () => { const { talk, rec } = window.__stage; talk.stop(); await rec.stop() })
+  await page.evaluate(() => { const { talk, rec } = window.__stage; talk.stop(); void rec.stop() })
+  await page.waitForFunction(() => !['starting', 'recording'].includes(window.__stage.recording().phase), null, { timeout: testTimeout(60000) })
+  await page.evaluate(() => window.__stage.rec.cancel())
   await page.waitForFunction(() => !['starting', 'recording', 'making'].includes(window.__stage.recording().phase), null, { timeout: testTimeout(60000) })
   // the record back to a fresh private one (the recording left the public one open)
   await page.evaluate(() => window.__stage.talk.detach())
+
+  // two AI characters on the stage: both 持续聊天 and 角色之间聊 run on AIRI, each turn carrying only its speaker's memory
+  // and hearing its co-star's words as input
+  const duoNames = await page.evaluate(async () => {
+    const { store, memory } = window.__stage
+    const chars = store.get().items.filter((i) => i.kind === 'character')
+    chars.forEach((c, i) => store.patch(c.id, { lines: i < 2 ? 'ai' : 'none' }))
+    await memory.remember({ profileId: chars[0].profileId ?? chars[0].id, scope: 'private', text: '一号角色独有记忆蓝莓' })
+    await memory.remember({ profileId: chars[1].profileId ?? chars[1].id, scope: 'private', text: '二号角色独有记忆柑橘' })
+    return [chars[0].name, chars[1].name]
+  })
+  asked.length = 0; said.length = 0
+  assert.equal(await chat(), 'airi', 'two AI characters in 持续聊天 run on AIRI on the web')
+  assert.ok(asked.length >= 2 && asked.every((a) => a.where === 'livliv' && a.stream), 'multi-character chat streamed on AIRI')
+  assert.ok(asked.some((a) => /Co-stars sharing the stage:/.test(system(a))), 'multi-character chat injects co-star stage awareness')
+
+  asked.length = 0; said.length = 0
+  await page.evaluate(async () => {
+    const { talk, store } = window.__stage
+    talk.stop(); await talk.newChat()
+    store.setTalk({ goal: 'conversation', audience: 'me', order: 'round' })
+    talk.setLimit(2); talk.start()
+    window.__spoken = []; let who = null
+    window.__stage.onConv(() => { const now = window.__stage.conversation().speaking?.name ?? null; if (now !== who) window.__spoken.push({ at: Date.now(), who: who = now }) })
+  })
+  await page.waitForFunction(() => window.__stage.conversation().running && window.__stage.conversation().engine === 'airi')
+  await page.waitForFunction(() => !window.__stage.conversation().running && window.__stage.conversation().turns >= 2, null, { timeout: testTimeout(60000) })
+  assert.equal(asked.length, 2, 'two streamed AIRI turns in a 2-turn duet: ' + asked.length)
+  assert.ok(asked.every((a) => a.where === 'livliv' && a.stream), 'duet streamed on AIRI')
+  const firstIsZero = /一号角色独有记忆蓝莓/.test(system(asked[0]))
+  const [firstMem, secondMem, firstName] = firstIsZero
+    ? [/一号角色独有记忆蓝莓/, /二号角色独有记忆柑橘/, duoNames[0]]
+    : [/二号角色独有记忆柑橘/, /一号角色独有记忆蓝莓/, duoNames[1]]
+  assert.ok(firstMem.test(system(asked[0])) && !secondMem.test(system(asked[0])), 'turn 1 carries only speaker 1\'s memory')
+  assert.ok(secondMem.test(system(asked[1])) && !firstMem.test(system(asked[1])), 'turn 2 carries only speaker 2\'s memory')
+  assert.ok(JSON.stringify(asked[1].body.messages.at(-1)).includes(`${firstName}:`), 'turn 2 hears speaker 1\'s line attributed by name')
+  assert.equal(new Set(said.map((s) => s.line)).size, 2, 'two replies across two characters, each billed/voiced as one line')
+  // the second turn is asked while the first is still said, so the stage doesn't fall silent for a model's answer
+  const turned = await page.evaluate((first) => { const s = window.__spoken, next = s.findIndex((x) => x.who && x.who !== first); return s.slice(0, next).findLast((x) => x.who === null).at }, firstName)
+  assert.ok(asked[1].at < turned, `turn 2 asked ${turned - asked[1].at} ms before turn 1 ended`)
+  await page.evaluate(() => {
+    const { store } = window.__stage
+    store.get().items.filter((i) => i.kind === 'character').forEach((c, i) => { if (i) store.patch(c.id, { lines: 'none' }) })
+    store.setTalk({ goal: 'chat', audience: 'me', you: 'type' })
+  })
 
   // livliv.ai refusing an account under 18: its words, not a key error; nothing voiced
   refuse = 403; said.length = 0

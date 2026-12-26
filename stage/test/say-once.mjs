@@ -56,7 +56,7 @@ try {
   }
 
   // a model of one's own, the characters' livliv.ai voices: a /say a sentence, one line id a reply
-  await page.evaluate(async () => { const b = await import('/src/brain.ts'); b.saveBrainConfig({ kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model' }); b.setLivLiv({ voice: true }) })
+  await page.evaluate(async () => { const b = await import('/src/brain.ts'); b.saveBrainConfig({ kind: 'openai', provider: 'custom', base: location.origin + '/fixture-ai', key: 'test-only', model: 'fixture-model', airi: false }); b.setLivLiv({ voice: true }) })
   await voices('livliv')
   said.length = 0
   // each clip goes to the player with its sentence, for the mouth to follow the syllables (LivLiv Player 0.7)
@@ -83,7 +83,7 @@ try {
   assert.equal(said.length, 0, 'no /say without the LivLiv voice')
 
   // a 对谈 on livliv.ai's text, in the livliv.ai voices: one text call and one /say a line
-  await page.evaluate(async () => (await import('/src/brain.ts')).saveBrainConfig({ kind: 'livliv' }))
+  await page.evaluate(async () => (await import('/src/brain.ts')).saveBrainConfig({ kind: 'livliv', airi: false }))
   await voices('livliv')
   said.length = 0; lines.length = 0
   await page.evaluate(() => { window.__stage.talk.setLimit(2); window.__stage.talk.start() })
