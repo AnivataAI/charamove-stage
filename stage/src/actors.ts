@@ -1,4 +1,4 @@
-import { tr } from './i18n'
+import { getLocale, tr } from './i18n'
 import { LivLivError, type ExpressionOptions, type PlaybackPose } from '@livliv-dev/player'
 import { refused } from './modelCheck'
 import { startFaceTracking, type FaceTracking } from '@livliv-dev/player/tracking'
@@ -13,7 +13,7 @@ import { deviceError, inputs, microphoneConstraints, onInputs, refreshDevices } 
 import type { Emotion, Move } from './core/lines'
 import { AUTO_AWAY, outputHides, participants, store, type CharacterItem, type ModelRef } from './scene'
 import { ReactionDirector, type ReactionCue, type ReactionMove, type ReactionPhase } from './reactions'
-import { estimate, say, type Utterance } from './speech'
+import { estimate, say, talksJapanese, type Utterance } from './speech'
 import { isOutput, outputOpen, post } from './link'
 import { pictureDrawn } from './output/pictures'
 import { length, livlivLine, type Clip } from './livliv'
@@ -564,9 +564,9 @@ export class Actor {
     this.voice.volume = this.volume
     this.voice.say(clip.live ? clip.live.open() : clip.blob, {
       // the line: on a Chinese line the mouth makes each syllable's vowel and shuts before b, p, m and f where the text fits
-      // the sound (other languages, and text that doesn't fit, follow the sound). A stage talking Japanese says so, or a
-      // line of kanji alone would be read as Chinese
-      text, ...(store.get().talk.language === 'ja' ? { lang: 'ja' } : {}),
+      // the sound (other languages, and text that doesn't fit, follow the sound). A stage talking Japanese says so (or,
+      // left to itself, one whose interface is), or a line of kanji alone would be read as Chinese
+      text, ...(talksJapanese(store.get().talk.language, getLocale()) ? { lang: 'ja' } : {}),
       onStart: () => { if (heard.stop !== null || this.disposed) return; heard.start = performance.now(); heard.gain.push({ at: heard.start, value: this.volume }); onStart?.(); heardTaps.forEach((f) => f(heard)) },
       onEnd: over,
       onFail: () => { if (heard.stop === null) { this.voiceError = tr("声音播放失败，请检查声音设置"); changed(); reject(new Error(this.voiceError)) } over() },
