@@ -63,7 +63,34 @@ test('a switch in OBS while a curtain closes here is the last word; OBS telling 
   tell(state('Game')); assert.equal(store.get().id, first)
   does = false; goTo(second); covered(); await new Promise((r) => setImmediate(r)); store.switchScene(first)
   goTo(third); tell(state('Break')); covered(); assert.equal(store.get().id, second)
-  // told late, after going back here already: both on the same one in the end
-  does = true; tell(state('Game')); goTo(second); covered(); store.switchScene(first); tell(state('Break')); assert.equal(store.get().id, second)
+  // gone back here before OBS has got there: it is told to come back, and what it passes on the way moves nothing
+  does = true; tell(state('Game')); asked.length = 0; goTo(second); covered(); store.switchScene(first); assert.deepEqual(asked, ['Break', 'Game'])
+  tell(state('Break')); assert.equal(store.get().id, first); tell(state('Game')); assert.equal(store.get().id, first)
   off(); outputBy(() => false); store.switchScene(first); Reflect.deleteProperty(globalThis, 'window')
+})
+
+test('a transition in OBS takes its time: Stage goes on meanwhile, and both end on the one chosen last', async () => {
+  // OBS as it is with a transition: it answers at once, and says its scene changed when the transition is over; another begun
+  // meanwhile takes its place
+  const asked: string[] = [], state = (scene: string): ObsState => ({ address: '', password: true, status: 'on', version: '33', scenes: ['Game', 'Break', 'Ad'], scene, own: null, stream: { state: 'off', time: 0, dropped: 0, failed: false } })
+  let tell = (_: ObsState) => {}, going = '', on = 'Game'
+  const over = () => { on = going || on; going = ''; tell(state(on)) }, answered = () => new Promise((r) => setImmediate(r))
+  const obs = { get: async () => state(on), onState: (f: typeof tell) => { tell = f; return () => {} }, scene: async (name: string) => { asked.push(name); going = name; return true } }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.assign(globalThis, { livlivDesktop: { obs } }) })
+  const first = store.get().id, second = store.addScene(true)!, third = store.addScene(true)!, fourth = store.addScene(true)!
+  store.switchScene(first)
+  const off = watchObs(); await answered(); for (const id of Object.keys(obsState().pairs)) pair(id, '')
+  pair(first, 'Game'); pair(second, 'Break'); pair(third, 'Ad'); tell(state('Game'))
+  const both = () => [store.get().id, on]
+  // there and back
+  store.switchScene(second); await answered(); store.switchScene(first); await answered(); over()
+  assert.deepEqual([both(), asked], [[first, 'Game'], ['Break', 'Game']])
+  // on to a third, and to one that goes with nothing there
+  store.switchScene(second); await answered(); store.switchScene(third); await answered(); over(); assert.deepEqual(both(), [third, 'Ad'])
+  store.switchScene(second); await answered(); store.switchScene(fourth); await answered(); over(); assert.deepEqual(both(), [fourth, 'Break'])
+  // the streamer's own pick in OBS is still the last word, before OBS got there and after
+  store.switchScene(first); await answered(); going = 'Ad'; over(); assert.deepEqual(both(), [third, 'Ad'])
+  going = 'Game'; over(); assert.deepEqual(both(), [first, 'Game'])
+  going = 'Break'; over(); assert.deepEqual(both(), [second, 'Break'])
+  off(); store.switchScene(first); Reflect.deleteProperty(globalThis, 'window')
 })

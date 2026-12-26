@@ -6,7 +6,7 @@ import { ANSWER, answer, obsHost, RETRY, type ObsSocket } from '../obs'
 import type { OutputWindow } from '../obsSetup'
 
 type Input = { kind: string; settings: Record<string, unknown>; muted: boolean; shown?: unknown }
-type Fake = { port: number; asked: [string, Record<string, unknown>][]; identified: number; scenes: Map<string, { sourceName: string; sceneItemId: number; transform?: Record<string, unknown> }[]>; scene: string; inputs: Map<string, Input>; live: boolean; crashed: boolean
+type Fake = { port: number; asked: [string, Record<string, unknown>][]; identified: number; scenes: Map<string, { sourceName: string; sceneItemId: number; transform?: Record<string, unknown> }[]>; scene: string; transition: number; inputs: Map<string, Input>; live: boolean; crashed: boolean
   event(type: string, data?: object): void; switchTo(name: string): void; stream(state: string): void; names(type: string): [string, Record<string, unknown>][]; close(): Promise<void> }
 const { fakeObs } = require(join(__dirname, '../../test/fake-obs.cjs')) as { fakeObs(options?: object): Promise<Fake> }
 const { WebSocket } = require('ws') as { WebSocket: new (url: string) => ObsSocket }
@@ -99,6 +99,10 @@ test('scenes are switched by name, followed as they change, and OBS closing is w
   obs.scenes.set('Break', []); obs.event('SceneListChanged'); await until((s) => s.scenes.includes('Break'))
   assert.deepEqual([await host.scene('Break'), await host.scene('Nowhere'), await host.scene(3)], [true, false, false]); await until((s) => s.scene === 'Break')
   const asked = obs.names('SetCurrentProgramScene').length; await host.scene('Break'); assert.equal(obs.names('SetCurrentProgramScene').length, asked, 'already on')
+  // on its way to another in a transition, it is told to come back; one picked in OBS is where it is
+  obs.transition = 80; const back = asked; await host.scene('Mine'); await host.scene('Break'); assert.equal(obs.names('SetCurrentProgramScene').length, back + 2, 'told to come back')
+  await new Promise((r) => setTimeout(r, 200)); assert.deepEqual([obs.scene, host.state().scene], ['Break', 'Break']); obs.transition = 0
+  obs.switchTo('Mine'); await until((s) => s.scene === 'Mine'); await host.scene('Break'); await until((s) => s.scene === 'Break')
   obs.event('ExitStarted'); await until((s) => s.status === 'waiting'); assert.deepEqual([host.state().scenes, await host.scene('Break'), await host.setUp()], [[], false, { ok: false, why: 'failed' }])
   assert.equal(host.disconnect().status, 'off')
 })

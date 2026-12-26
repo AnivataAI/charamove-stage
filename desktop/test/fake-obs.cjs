@@ -1,13 +1,14 @@
 // A pretend OBS: its WebSocket server (protocol 5) over a small model of scenes and inputs, for the unit tests and the
 // desktop check. Like the real one (33.0.3) it is not ready at first, keeps settings it doesn't know, shares one name
-// space between scenes and inputs, finds a new window only after it has looked again, and would crash if its application
-// list were asked for.
+// space between scenes and inputs, finds a new window only after it has looked again, says that its scene changed when its
+// transition is over (obs.transition, ms; one begun meanwhile takes its place), and would crash if its application list were
+// asked for.
 const { createHash } = require('node:crypto'), { WebSocketServer } = require('ws')
 const hash = (text) => createHash('sha256').update(text).digest('base64')
 
 exports.fakeObs = async function fakeObs({ password = 'pass', platform = 'darwin', port = 0, desktopAudio = false, kinds, notReady = 0, streamKey = true } = {}) {
   const obs = {
-    port: 0, asked: [], identified: 0, scenes: new Map([['Mine', []]]), scene: 'Mine', live: false, crashed: false,
+    port: 0, asked: [], identified: 0, scenes: new Map([['Mine', []]]), scene: 'Mine', transition: 0, live: false, crashed: false,
     inputs: new Map(desktopAudio ? [['Desktop Audio', { kind: 'wasapi_output_capture', settings: {}, muted: false }]] : []),
     event(eventType, eventData = {}) { for (const c of clients) c.send(JSON.stringify({ op: 5, d: { eventType, eventIntent: 1, eventData } })) },
     switchTo(sceneName) { obs.scene = sceneName; obs.event('CurrentProgramSceneChanged', { sceneName }) },
@@ -16,7 +17,7 @@ exports.fakeObs = async function fakeObs({ password = 'pass', platform = 'darwin
     close: () => new Promise((done) => { for (const c of server.clients) c.terminate(); server.close(() => done()) }),
   }
   const clients = new Set(), available = kinds ?? (platform === 'darwin' ? ['screen_capture', 'sck_audio_capture', 'window_capture'] : ['window_capture', 'wasapi_process_output_capture', 'wasapi_output_capture'])
-  let item = 0, loading = notReady
+  let item = 0, loading = notReady, moving
   const no = (code) => { throw Object.assign(new Error(String(code)), { code }) }
   const input = (name) => obs.inputs.get(name) ?? no(600), scene = (name) => obs.scenes.get(name) ?? no(600), free = (name) => { if (obs.inputs.has(name) || obs.scenes.has(name)) no(601) }
   const answers = {
@@ -43,7 +44,7 @@ exports.fakeObs = async function fakeObs({ password = 'pass', platform = 'darwin
     CreateSceneItem: ({ sceneName, sourceName }) => { scene(sceneName).push({ sourceName, sceneItemId: ++item }); return { sceneItemId: item } },
     SetSceneItemTransform: ({ sceneName, sceneItemId, sceneItemTransform }) => { (scene(sceneName).find((i) => i.sceneItemId === sceneItemId) ?? no(600)).transform = sceneItemTransform },
     GetVideoSettings: () => ({ baseWidth: 1280, baseHeight: 720 }),
-    SetCurrentProgramScene: ({ sceneName }) => { scene(sceneName); obs.switchTo(sceneName) },
+    SetCurrentProgramScene: ({ sceneName }) => { scene(sceneName); clearTimeout(moving); if (obs.transition) moving = setTimeout(() => obs.switchTo(sceneName), obs.transition); else obs.switchTo(sceneName) },
     GetStreamStatus: () => ({ outputActive: obs.live, outputReconnecting: false, outputDuration: obs.live ? 3_723_000 : 0, outputSkippedFrames: obs.live ? 20 : 0, outputTotalFrames: obs.live ? 1000 : 0 }),
     StartStream: () => { if (streamKey) { obs.stream('STARTING'); setTimeout(() => obs.stream('STARTED'), 30) } },
     StopStream: () => { obs.stream('STOPPING'); setTimeout(() => obs.stream('STOPPED'), 30) },

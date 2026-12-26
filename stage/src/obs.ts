@@ -42,18 +42,23 @@ export function watchObs() {
   const app = bridge()
   if (!app) return () => {}
   try { state = { ...state, pairs: readPairs(localStorage.getItem(PAIRS)) } } catch { /* none kept */ }
-  // asked: the scene OBS was told to go to and hasn't said it is on yet: that one is no choice made in OBS
+  // asked: the scene OBS was told to go to and hasn't said it is on yet: it says so when its transition is over, and Stage
+  // may have gone on, or back, meanwhile. passing: the ones asked for before that, until OBS has answered to the latest
   let shown = store.get().id, told = false, asked = ''
+  const passing = new Set<string>()
   const offState = app.onState((obs) => {
     told = true
     const before = state.obs
     set({ obs })
     // a switch made in OBS, already on air: here it is a plain cut, never behind a curtain; as it connects, each stays
     // where it is (the app tells that it is connected first, with no scene yet, then the one OBS is on)
-    if (obs.status !== 'on') asked = ''
+    if (obs.status !== 'on') { asked = ''; passing.clear() }
+    // it has only done as asked, or is on its way to that: no choice made in OBS, and Stage is where it was last sent
+    if (obs.status === 'on' && obs.scene && obs.scene === asked) { asked = ''; return }
+    if (passing.has(obs.scene)) return
     if (before?.status !== 'on' || !before.scene || obs.status !== 'on' || obs.scene === before.scene) return
     // the last word, whether it has a scene here or not: one still behind a curtain is not gone to any more
-    if (obs.scene === asked) asked = ''; else stayHere()
+    asked = ''; stayHere()
     const id = stageFor(state.pairs, obs.scene, store.get().id, store.project().scenes.map((s) => s.id))
     if (id) store.switchScene(id)
   })
@@ -61,9 +66,12 @@ export function watchObs() {
     const id = store.get().id
     if (id === shown) return
     shown = id
-    const name = state.obs && obsFor(state.pairs, id, state.obs)
+    const name = state.obs && obsFor(state.pairs, id, { ...state.obs, scene: asked || state.obs.scene })
+    if (!name) return
+    if (asked) passing.add(asked)
+    passing.delete(name); asked = name
     // turned down, it answers false
-    if (name) { asked = name; void app.scene(name).catch(() => false).then((done) => { if (!done && asked === name) asked = '' }) }
+    void app.scene(name).catch(() => false).then((done) => { if (asked === name) { passing.clear(); if (!done) asked = '' } })
   })
   app.get().then((obs) => { if (!told) set({ obs }) }, () => {})
   return () => { offState(); offScene() }

@@ -55,7 +55,9 @@ export function obsHost(deps: ObsDeps) {
   let live: Pick<ObsState, 'status' | 'version' | 'scenes' | 'scene' | 'own' | 'stream'> = { status: 'off', version: '', scenes: [], scene: '', own: null, stream: OFF }
   const state = (): ObsState => ({ address: address(), password: !!password(), ...live })
   const set = (change: Partial<typeof live>) => { live = { ...live, ...change }; deps.tell(state()) }
-  const gone = (status: ObsState['status']) => set({ status, version: '', scenes: [], scene: '', own: null, stream: OFF })
+  /** the scene OBS was told to go to and hasn't said it is on: it says so when its transition is over */
+  let going = ''
+  const gone = (status: ObsState['status']) => { going = ''; set({ status, version: '', scenes: [], scene: '', own: null, stream: OFF }) }
 
   type Line = { ask: Ask; end(): void }
   let line: Line | null = null, timer: ReturnType<typeof setTimeout> | undefined, turn = 0
@@ -116,7 +118,7 @@ export function obsHost(deps: ObsDeps) {
       quietly(follow())
     }
     function event(type: string, data: Json) {
-      if (type === 'CurrentProgramSceneChanged') set({ scene: string(data.sceneName) })
+      if (type === 'CurrentProgramSceneChanged') { going = ''; set({ scene: string(data.sceneName) }) }
       else if (type === 'SceneListChanged' || type === 'SceneNameChanged' || type === 'CurrentSceneCollectionChanged') quietly(readScenes())
       else if (type === 'StreamStateChanged') {
         const was = live.stream, failed = was.state === 'starting'
@@ -186,7 +188,9 @@ export function obsHost(deps: ObsDeps) {
     windowOpened: () => follow().catch(() => {}),
     async scene(sceneName: unknown): Promise<boolean> {
       if (typeof sceneName !== 'string' || !live.scenes.includes(sceneName)) return false
-      return sceneName === live.scene || ask('SetCurrentProgramScene', { sceneName }).then(() => true, () => false)
+      if (sceneName === (going || live.scene)) return true
+      going = sceneName
+      return ask('SetCurrentProgramScene', { sceneName }).then(() => true, () => { if (going === sceneName) going = ''; return false })
     },
     /** on air, and off: only ever from the streamer's own press (preload.ts) */
     async stream(on: boolean): Promise<boolean> {
