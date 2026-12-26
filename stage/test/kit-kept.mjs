@@ -34,9 +34,10 @@ try {
   assert.deepEqual([drawn.length - paid, await pictures()], [3, once])
 
   // one picture whose scene went while it was drawn: still to be put on the stage after a reload
-  let release = () => {}; service.answer = () => new Promise((done) => { release = done })
+  let release = () => {}, waits = false; service.answer = () => { waits = true; return new Promise((done) => { release = done }) }
   await panel.getByRole('tab', { name: '画一张图', exact: true }).click(); const maker = panel.locator('.picture-maker')
   await maker.locator('textarea').fill('夜里的海边小屋'); await maker.getByRole('button', { name: '画一张', exact: true }).click(); await maker.getByRole('button', { name: '取消', exact: true }).waitFor()
+  for (let i = 0; i < 200 && !waits; i++) await page.waitForTimeout(50)
   assert.equal(await page.evaluate(async () => (await import('/src/leaving.ts')).drawing()), true, 'leaving now asks first')
   await page.evaluate(() => { const { store } = window.__stage; store.removeScene(store.get().id) }); release(null); const put = maker.getByRole('button', { name: '设为当前镜头的背景', exact: true }); await put.waitFor()
   assert.equal(await page.evaluate(async () => (await import('/src/leaving.ts')).drawing()), false)
