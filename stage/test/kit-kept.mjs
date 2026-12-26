@@ -32,6 +32,11 @@ try {
   const once = await pictures(); await again(); await images(3)
   await button('样图 1').click(); await button('用这张做整套').click(); await page.waitForFunction((n) => window.__stage.store.project().scenes.length === n + 12, before); await idle()
   assert.deepEqual([drawn.length - paid, await pictures()], [3, once])
+  // one picture in two scenes: a scene removed and brought back, both still show it, also after a reload
+  const both = await page.evaluate(() => { const { store } = window.__stage, all = store.project().scenes, [a, b] = [all.at(-6), all.at(-12)], key = a.items.find((i) => i.kind === 'image').asset; return { a: a.id, b: b.id, key, same: b.items.some((i) => i.asset === key) } }); assert.equal(both.same, true)
+  const shows = (id) => page.evaluate(async ([id, key]) => { const item = window.__stage.store.project().scenes.find((s) => s.id === id)?.items.find((i) => i.asset === key); if (!item) return null; const im = new Image(); im.src = await (await import('/src/assets.tsx')).assetUrl(item.asset); await im.decode(); return im.naturalWidth > 0 }, [id, both.key])
+  await page.evaluate((id) => window.__stage.store.removeScene(id), both.a); assert.deepEqual([await shows(both.a), await shows(both.b)], [null, true])
+  await page.evaluate(() => window.__stage.store.undo()); assert.deepEqual([await shows(both.a), await shows(both.b)], [true, true]); await again(); assert.deepEqual([await shows(both.a), await shows(both.b)], [true, true])
 
   // one picture whose scene went while it was drawn: still to be put on the stage after a reload
   let release = () => {}, waits = false; service.answer = () => { waits = true; return new Promise((done) => { release = done }) }
@@ -43,5 +48,10 @@ try {
   assert.equal(await page.evaluate(async () => (await import('/src/leaving.ts')).drawing()), false)
   const all = drawn.length; await again('画一张图'); await put.click(); await page.waitForFunction(() => !!window.__stage.store.get().backgroundAsset); assert.equal(drawn.length, all)
   await again('画一张图'); await maker.getByRole('button', { name: '画一张', exact: true }).waitFor(); assert.equal(await put.count(), 0, 'put on the stage: no longer waiting')
+  // only the last set is kept, however many are drawn; and one there is no room for is said
+  const waiting = () => page.evaluate(() => new Promise((done) => { const open = indexedDB.open('livliv-stage'); open.onsuccess = () => { const all = open.result.transaction('assets').objectStore('assets').getAllKeys(); all.onsuccess = () => { open.result.close(); done(all.result.filter((k) => String(k).startsWith('drawn:')).length) } } }))
+  service.answer = () => null; await panel.getByRole('tab', { name: '生成整套画面', exact: true }).click(); await images(3)
+  await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (value, ...rest) { if (String(value?.key).startsWith('drawn:')) throw new DOMException('no room', 'QuotaExceededError'); return put.call(this, value, ...rest) } })
+  await kit.getByRole('textbox').fill('夜里的小卧室'); await button('先画 3 张样图').click(); await kit.getByText(/没能存进这台电脑/).waitFor(); await idle(); assert.equal(await waiting(), 2)
   assert.deepEqual(errors, []); console.log(JSON.stringify({ ok: true, drawn: drawn.length, pictures: once }))
 } catch (error) { await opened.page?.screenshot({ path: join(tmpdir(), 'kit-kept-failed.png') }).catch(() => {}); throw error } finally { await opened.close?.() }

@@ -22,6 +22,7 @@ import { coverStripFile, cutSheet, deskFile, gameBarFile, gameDesk, gameFrameFil
 import { pastelTheme, readTheme, themePrompt, type Theme } from './kitTheme'
 import { store, uid, type ImageItem, type Item, type Scene } from './scene'
 import { keepDrawn, keptDrawn } from './vault'
+import { NOT_KEPT } from './pictureMake'
 import { ui } from './shell/ui'
 import { LANGUAGE } from './widgetLook'
 
@@ -65,14 +66,14 @@ function restOf(file: File, model: string): Rest {
 /** the backdrops, what was drawn after each, and the sets that wait: in one record, so that what is shared in it still is
  *  when it is read. A moment after a change, as a picture that came is put in its place */
 type KeptKit = Pick<Kit, 'theme' | 'upright' | 'held' | 'lost'> & { sets: (File | null)[]; rests: [File, [string, Rest][]][] }
-let keeping: ReturnType<typeof setTimeout> | undefined
+let keeping: ReturnType<typeof setTimeout> | undefined, unkept = false
 function keep() {
   clearTimeout(keeping)
   keeping = setTimeout(() => {
     const { theme, upright, held, lost } = kit, sets = kit.sets.map((s) => isDrawn(s ?? undefined) ? (s as { file: File }).file : null)
     const files = new Set([...sets, ...held.map((j) => j.file), lost?.file].filter((f): f is File => !!f))
     const value: KeptKit = { theme, upright, held, lost, sets, rests: [...files].map((f) => [f, [...rests.get(f) ?? []]]) }
-    void keepDrawn('set', value).catch((e: unknown) => console.warn('A set that was drawn was not kept', e))
+    void keepDrawn('set', value).then(() => { unkept = false }, (e: unknown) => { console.warn('A set that was drawn was not kept', e); if (!unkept && files.size) { unkept = true; tell(tr(NOT_KEPT)) } })
   }, 100)
 }
 void keptDrawn<KeptKit>('set').then((was) => {

@@ -19,10 +19,12 @@ export type Making = { busy: boolean; error: string; held: Picture | null }
 let state: Making = { busy: false, error: '', held: null }, run: AbortController | null = null
 const listeners = new Set<() => void>()
 const set = (patch: Partial<Making>) => { state = { ...state, ...patch }; listeners.forEach((f) => f()) }
+/** said once when there is no room for what was drawn */
+export const NOT_KEPT = '画好的图没能存进这台电脑（空间不够或是无痕窗口），关掉前请先放到舞台上，再把项目存成文件'
 /** kept until it is on the stage, also when the window is closed before that */
 function hold(held: Picture | null) {
   set({ held, error: '' })
-  void keepDrawn('picture', { held }).catch((e: unknown) => console.warn('A picture that waits was not kept', e))
+  void keepDrawn('picture', { held }).catch((e: unknown) => { console.warn('A picture that waits was not kept', e); if (held) tell(tr(NOT_KEPT)) })
 }
 void keptDrawn<{ held: Picture | null }>('picture').then(async (was) => { if (was?.held && !state.held) set({ held: { ...was.held, url: await assetUrl(was.held.key) } }) }).catch(() => { /* none, or its picture is gone */ })
 export const useMaking = () => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => state)
@@ -53,7 +55,7 @@ export async function makePicture(c: ModelConfig, { model, what, words, look, li
     const cut = what === 'sticker' ? await trimmed(file) : { file, clear: true }
     const picture = { ...await pictureFile(cut.file, true), what, name: [...words.trim()].slice(0, 20).join('') }, there = store.project().scenes.find((s) => s.id === scene.id)
     if (!here()) return
-    if (!there) { hold(picture); tell(tr('原来的镜头不在了，画好的图还留着')); return }
+    if (!there) { hold(picture); tell(tr(picture.unsaved ? NOT_KEPT : '原来的镜头不在了，画好的图还留着')); return }
     place(picture, there)
     if (picture.unsaved) tell(tr(UNSAVED))
     else if (!cut.clear) tell(tr('这张没有透明底，已照样放到舞台上；不想要可以撤销'))
