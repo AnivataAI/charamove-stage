@@ -18,6 +18,8 @@ export type ObsState = {
   /** waiting: OBS isn't there (closed, or its server is off), looked for again by itself; password: it wants one, or
    *  another; refused: it can't be talked to (an OBS whose protocol is another) */
   status: 'off' | 'connecting' | 'waiting' | 'on' | 'password' | 'refused'
+  /** while it is looked for again: OBS went silent with the connection still open (a cable, a network gone), not closed */
+  lost?: true
   version: string
   /** its scenes in its own order, the one on air, and the one Stage made there */
   scenes: string[]

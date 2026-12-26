@@ -2,22 +2,22 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { onThisComputer, readObsAddress, type ObsState } from '#protocol/obs'
-import { ANSWER, answer, obsHost, STARTS, RETRY, type ObsSocket } from '../obs'
+import { ANSWER, answer, NUMBERS, obsHost, STARTS, RETRY, type ObsSocket } from '../obs'
 import type { OutputWindow } from '../obsSetup'
 
 type Input = { kind: string; settings: Record<string, unknown>; muted: boolean; shown?: unknown }
-type Fake = { port: number; asked: [string, Record<string, unknown>][]; identified: number; scenes: Map<string, { sourceName: string; sceneItemId: number; transform?: Record<string, unknown> }[]>; scene: string; transition: number; inputs: Map<string, Input>; live: boolean; crashed: boolean
+type Fake = { port: number; asked: [string, Record<string, unknown>][]; identified: number; scenes: Map<string, { sourceName: string; sceneItemId: number; transform?: Record<string, unknown> }[]>; scene: string; transition: number; dumb: boolean; inputs: Map<string, Input>; live: boolean; crashed: boolean
   event(type: string, data?: object): void; switchTo(name: string): void; stream(state: string): void; names(type: string): [string, Record<string, unknown>][]; close(): Promise<void> }
 const { fakeObs } = require(join(__dirname, '../../test/fake-obs.cjs')) as { fakeObs(options?: object): Promise<Fake> }
 const { WebSocket } = require('ws') as { WebSocket: new (url: string) => ObsSocket }
 
-async function beside(t: TestContext, options: { platform?: string; [key: string]: unknown } = {}) {
+async function beside(t: TestContext, options: { platform?: string; silent?: number; [key: string]: unknown } = {}) {
   const obs = await fakeObs(options), told: ObsState[] = [], saved: string[] = []
   const at = { settings: { address: '', on: false }, secret: null as string | null, window: { id: 42, title: 'Stage: #1 · 输出', exe: 'Stage.exe' } as OutputWindow | null }
   const host = obsHost({
     connect: (url) => new WebSocket(url), settings: () => at.settings, keep: (s) => { at.settings = s }, load: () => at.secret,
     save: async (text) => { saved.push(text); at.secret = text || null; return true }, window: async () => at.window,
-    platform: options.platform ?? 'darwin', name: 'Stage', tell: (s) => told.push(s),
+    platform: options.platform ?? 'darwin', name: 'Stage', ...(options.silent ? { silent: options.silent } : {}), tell: (s) => told.push(s),
   })
   t.after(async () => { host.close(); await obs.close() })
   const until = async (what: (s: ObsState) => boolean) => { for (let i = 0; i < 1000; i++) { if (what(host.state())) return host.state(); await new Promise((r) => setTimeout(r, 5)) } assert.fail('never: ' + what + ' in ' + JSON.stringify(host.state())) }
@@ -125,6 +125,19 @@ test('a stream ended soon after it was started, or before it was on, is no start
   await host.stream(true); await until((s) => s.stream.state === 'starting'); await host.stream(false); await until((s) => s.stream.state === 'off'); assert.equal(host.state().stream.failed, false, 'taken back')
   // one that OBS itself gives up is
   obs.stream('STARTING'); await until((s) => s.stream.state === 'starting'); obs.stream('STOPPED'); await until((s) => s.stream.failed)
+})
+
+test('OBS gone silent with the connection still open: said, looked for again, and nothing is stopped or switched', async (t) => {
+  const { obs, host, told, on, until } = await beside(t, { silent: NUMBERS + 100 }); await on()
+  await host.stream(true); await until((s) => s.stream.state === 'live'); await until((s) => s.stream.time > 0)
+  const asked = () => obs.asked.filter(([type]) => /^(Start|Stop|Set|Create)/.test(type)).length, before = asked()
+  obs.dumb = true; const lost = await until((s) => s.status !== 'on'); assert.deepEqual([lost.status, lost.lost, lost.stream.state], ['waiting', true, 'off'])
+  await new Promise((r) => setTimeout(r, 300)); assert.equal(host.state().lost, true)
+  obs.dumb = false; told.length = 0; const back = await until((s) => s.status === 'on' && s.stream.state === 'live')
+  assert.deepEqual([back.scene, back.lost, obs.live, asked()], ['Mine', undefined, true, before])
+  assert.ok(told.filter((s) => s.status !== 'on').every((s) => s.lost), 'said all the while')
+  // OBS closed by hand is waited for as before
+  obs.event('ExitStarted'); assert.equal((await until((s) => s.status === 'waiting')).lost, undefined)
 })
 
 test('a start OBS takes but doesn\'t make (no stream key) is said too', async (t) => {

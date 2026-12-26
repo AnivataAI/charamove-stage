@@ -39,7 +39,7 @@ export function ObsLink() {
     const trying = obs.status === 'connecting' || obs.status === 'waiting'
     return <section className="obs-link">
       <h4>{tr('自动设置 OBS')}</h4>
-      {trying ? <div className="row"><p className="hint" role="status">{obs.status === 'waiting' ? tr('等待 OBS：请打开 OBS，并开启它的 WebSocket 服务器') : tr('正在连接…')}</p><button className="link" onClick={() => void app.disconnect().then(heard)}>{tr('取消')}</button></div> : <>
+      {trying ? <div className="row"><p className="hint" role="status">{obs.lost ? tr('连接中断，正在重连') : obs.status === 'waiting' ? tr('等待 OBS：请打开 OBS，并开启它的 WebSocket 服务器') : tr('正在连接…')}</p><button className="link" onClick={() => void app.disconnect().then(heard)}>{tr('取消')}</button></div> : <>
         {obs.status === 'password' && <p className="hint error" role="status">{tr('密码不对，请重新填写')}</p>}
         {obs.status === 'refused' && <p className="hint error" role="status">{tr('这个 OBS 太旧，请更新到 28 或以上')}</p>}
         <p className="hint">{tr('在 OBS 打开「工具 → WebSocket 服务器设置」，勾选开启，再点「显示连接信息」复制密码')}</p>

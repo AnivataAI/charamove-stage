@@ -4966,6 +4966,7 @@ export const messages: Record<string, Record<'zh-Hans' | 'zh-Hant' | 'en' | 'ja'
   "移除插件": {"zh-Hans": "移除插件", "zh-Hant": "移除外掛", "en": "Remove plugin", "ja": "プラグインを削除"},
   "更换": {"zh-Hans": "更换", "zh-Hant": "更換", "en": "Change", "ja": "変更"},
   "自动设置 OBS": {"zh-Hans": "自动设置 OBS", "zh-Hant": "自動設定 OBS", "en": "Set up OBS for me", "ja": "OBS を自動で設定"},
+  "连接中断，正在重连": {"zh-Hans": "连接中断，正在重连", "zh-Hant": "連線中斷，正在重新連線", "en": "Connection lost, reconnecting", "ja": "接続が切れました。再接続しています"},
   "等待 OBS：请打开 OBS，并开启它的 WebSocket 服务器": {"zh-Hans": "等待 OBS：请打开 OBS，并开启它的 WebSocket 服务器", "zh-Hant": "等待 OBS：請打開 OBS，並開啟它的 WebSocket 伺服器", "en": "Waiting for OBS: open it, with its WebSocket server on", "ja": "OBS を待っています。OBS を開き、WebSocket サーバーを有効にしてください"},
   "密码不对，请重新填写": {"zh-Hans": "密码不对，请重新填写", "zh-Hant": "密碼不對，請重新填寫", "en": "Wrong password. Please type it again", "ja": "パスワードが違います。もう一度入力してください"},
   "这个 OBS 太旧，请更新到 28 或以上": {"zh-Hans": "这个 OBS 太旧，请更新到 28 或以上", "zh-Hant": "這個 OBS 太舊，請更新到 28 或以上", "en": "This OBS is too old. Update to 28 or later", "ja": "この OBS は古すぎます。28 以降に更新してください"},

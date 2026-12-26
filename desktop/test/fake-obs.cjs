@@ -2,15 +2,15 @@
 // desktop check. Like the real one (33.0.3) it is not ready at first, keeps settings it doesn't know, shares one name
 // space between scenes and inputs, finds a new window only after it has looked again, says that its scene changed when its
 // transition is over (obs.transition, ms; one begun meanwhile takes its place), and would crash if its application list were
-// asked for.
+// asked for. obs.dumb: its connections stay and nothing comes any more, as when a cable is pulled.
 const { createHash } = require('node:crypto'), { WebSocketServer } = require('ws')
 const hash = (text) => createHash('sha256').update(text).digest('base64')
 
 exports.fakeObs = async function fakeObs({ password = 'pass', platform = 'darwin', port = 0, desktopAudio = false, kinds, notReady = 0, streamKey = true } = {}) {
   const obs = {
-    port: 0, asked: [], identified: 0, scenes: new Map([['Mine', []]]), scene: 'Mine', transition: 0, live: false, crashed: false,
+    port: 0, asked: [], identified: 0, scenes: new Map([['Mine', []]]), scene: 'Mine', transition: 0, dumb: false, live: false, crashed: false,
     inputs: new Map(desktopAudio ? [['Desktop Audio', { kind: 'wasapi_output_capture', settings: {}, muted: false }]] : []),
-    event(eventType, eventData = {}) { for (const c of clients) c.send(JSON.stringify({ op: 5, d: { eventType, eventIntent: 1, eventData } })) },
+    event(eventType, eventData = {}) { if (!obs.dumb) for (const c of clients) c.send(JSON.stringify({ op: 5, d: { eventType, eventIntent: 1, eventData } })) },
     switchTo(sceneName) { obs.scene = sceneName; obs.event('CurrentProgramSceneChanged', { sceneName }) },
     stream(state) { obs.live = state === 'STARTED' || (obs.live && state !== 'STOPPED'); obs.event('StreamStateChanged', { outputActive: obs.live, outputState: 'OBS_WEBSOCKET_OUTPUT_' + state }) },
     names: (type) => obs.asked.filter((a) => a[0] === type),
@@ -54,10 +54,12 @@ exports.fakeObs = async function fakeObs({ password = 'pass', platform = 'darwin
   }
   const server = new WebSocketServer({ host: '127.0.0.1', port })
   server.on('connection', (socket) => {
+    if (obs.dumb) return
     const challenge = 'c' + Math.random(), salt = 's' + Math.random()
     socket.send(JSON.stringify({ op: 0, d: { obsWebSocketVersion: '5.7.6', rpcVersion: 1, ...(password ? { authentication: { challenge, salt } } : {}) } }))
     socket.on('close', () => clients.delete(socket))
     socket.on('message', (raw) => {
+      if (obs.dumb) return
       const { op, d } = JSON.parse(String(raw))
       if (op === 1) {
         if (password && d.authentication !== hash(hash(password + salt) + challenge)) { socket.close(4009); return }

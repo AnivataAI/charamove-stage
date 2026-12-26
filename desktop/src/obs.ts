@@ -25,11 +25,14 @@ export type ObsDeps = {
   window(wait: boolean): Promise<OutputWindow | null>
   platform: string
   name: string
+  /** SILENT, shorter in a test */
+  silent?: number
   tell(state: ObsState): void
 }
 /** how often OBS is looked for, a request's longest wait, how often a stream's numbers are read, how often an OBS
- *  still loading (207) is asked again, and how soon a start that OBS took must show */
-export const RETRY = 4_000, ANSWER = 8_000, NUMBERS = 2_000, SOON = 500, STARTS = 5_000
+ *  still loading (207) is asked again, how soon a start that OBS took must show, and how long without a word from OBS,
+ *  asked something every NUMBERS, before its connection counts as gone */
+export const RETRY = 4_000, ANSWER = 8_000, NUMBERS = 2_000, SOON = 500, STARTS = 5_000, SILENT = 10_000
 const GENERAL = 1, SCENES = 4, OUTPUTS = 64, WRONG_PASSWORD = 4009, NOT_READY = 207
 const OFF: ObsStream = { state: 'off', time: 0, dropped: 0, failed: false }
 
@@ -52,14 +55,16 @@ export function obsHost(deps: ObsDeps) {
     const one = [typed, kept].find((p) => p?.address === address())
     return string(one?.password)
   }
-  let live: Pick<ObsState, 'status' | 'version' | 'scenes' | 'scene' | 'own' | 'stream'> = { status: 'off', version: '', scenes: [], scene: '', own: null, stream: OFF }
+  let live: Pick<ObsState, 'status' | 'version' | 'scenes' | 'scene' | 'own' | 'stream' | 'lost'> = { status: 'off', version: '', scenes: [], scene: '', own: null, stream: OFF }
   const state = (): ObsState => ({ address: address(), password: !!password(), ...live })
   const set = (change: Partial<typeof live>) => { live = { ...live, ...change }; deps.tell(state()) }
   /** the scene OBS was told to go to and hasn't said it is on: it says so when its transition is over */
   let going = ''
+  /** it went silent and isn't back yet */
+  let lost = false
   /** a start that has yet to show; and a stream being ended from here, which is no start that failed */
   let starts: ReturnType<typeof setTimeout> | undefined, ending = false
-  const gone = (status: ObsState['status']) => { going = ''; clearTimeout(starts); set({ status, version: '', scenes: [], scene: '', own: null, stream: OFF }) }
+  const gone = (status: ObsState['status']) => { going = ''; clearTimeout(starts); set({ status, version: '', scenes: [], scene: '', own: null, stream: OFF, lost: lost || undefined }) }
 
   type Line = { ask: Ask; end(): void }
   let line: Line | null = null, timer: ReturnType<typeof setTimeout> | undefined, turn = 0
@@ -68,7 +73,7 @@ export function obsHost(deps: ObsDeps) {
   function open() {
     leave(); const mine = turn
     const secret = password(), socket = deps.connect('ws://' + address()), waiting = new Map<string, { done(v: Json): void; no(e: Error): void; late: ReturnType<typeof setTimeout> }>()
-    let asked = 0, ended = false, numbers: ReturnType<typeof setInterval> | undefined, wants = false
+    let asked = 0, ended = false, numbers: ReturnType<typeof setInterval> | undefined, wants = false, heard = Date.now()
     const end = (code = 0) => {
       if (ended) return
       ended = true; clearInterval(numbers); clearTimeout(greeted); socket.terminate()
@@ -114,9 +119,13 @@ export function obsHost(deps: ObsDeps) {
       const version = string((await ready('GetVersion')).obsVersion)
       if (ended) return
       line = { ask: ready, end }
-      set({ status: 'on', version, stream: OFF })
+      lost = false; set({ status: 'on', version, stream: OFF, lost: undefined })
       await readScenes(); await readStream()
-      numbers = setInterval(() => { if (live.stream.state !== 'off') quietly(readStream()) }, NUMBERS)
+      // nothing said for long: a cable, a network gone. The connection alone is given up and made again: what OBS does goes on
+      numbers = setInterval(() => {
+        if (Date.now() - heard >= (deps.silent ?? SILENT)) { lost = true; end(); return }
+        quietly(live.stream.state !== 'off' ? readStream() : ready('GetVersion'))
+      }, NUMBERS)
       quietly(follow())
     }
     function event(type: string, data: Json) {
@@ -133,12 +142,13 @@ export function obsHost(deps: ObsDeps) {
         const now = next[string(data.outputState)]
         if (now) set({ stream: now })
         if (data.outputState === 'OBS_WEBSOCKET_OUTPUT_STOPPED') ending = false
-      } else if (type === 'ExitStarted') end()
+      } else if (type === 'ExitStarted') { lost = false; end() }
     }
     line = { ask: () => Promise.reject(new ObsError(0)), end }
     socket.on('error', () => end()); socket.on('close', end)
     socket.on('message', (raw) => {
       if (ended) return
+      heard = Date.now()
       let message: Json
       try { message = object(JSON.parse(String(raw))) } catch { return }
       const data = object(message.d)
@@ -173,10 +183,10 @@ export function obsHost(deps: ObsDeps) {
       const at = readObsAddress(where)
       if (!at) throw new Error('Not an address')
       if (typeof secret === 'string' && secret && secret.length <= 500) { typed = { address: at, password: secret }; await deps.save(JSON.stringify(typed)) }
-      deps.keep({ address: at, on: true }); gone('connecting'); open()
+      deps.keep({ address: at, on: true }); lost = false; gone('connecting'); open()
       return state()
     },
-    disconnect(): ObsState { leave(); deps.keep({ address: address(), on: false }); gone('off'); return state() },
+    disconnect(): ObsState { leave(); lost = false; deps.keep({ address: address(), on: false }); gone('off'); return state() },
     /** the password forgotten, here and on disk */
     async forget(): Promise<ObsState> { typed = null; await deps.save(''); return this.disconnect() },
     async setUp(): Promise<ObsSetup> {
