@@ -5,7 +5,7 @@
 // Nothing paid for that can be used is thrown away or paid for twice: the last three backdrops stay until there is a new
 // one, what was drawn after a backdrop is kept with it, and a try after a failure draws only what is missing, or a sheet
 // that couldn't be cut into its things (the desks and the game scene's frame are drawn here, for nothing, each time a
-// set is put in). KitMaker.tsx shows it.
+// set is put in). Closed or reloaded in between, all of it is there again (keep). KitMaker.tsx shows it.
 import { useSyncExternalStore } from 'react'
 import { imageBackground, pictureFile } from './assets'
 import { aiFetch, askModel, failed, modelOf, type BrainConfig } from './brain'
@@ -21,6 +21,7 @@ import { coverStickers, type Head } from './kitCover'
 import { coverStripFile, cutSheet, deskFile, gameBarFile, gameDesk, gameFrameFile, gameWallFile } from './kitPictures'
 import { pastelTheme, readTheme, themePrompt, type Theme } from './kitTheme'
 import { store, uid, type ImageItem, type Item, type Scene } from './scene'
+import { keepDrawn, keptDrawn } from './vault'
 import { ui } from './shell/ui'
 import { LANGUAGE } from './widgetLook'
 
@@ -52,7 +53,7 @@ export type Kit = {
 const SETS = 3
 let kit: Kit = { step: '', theme: null, upright: false, sets: [], drawn: 0, total: 0, error: '', held: [], lost: null }, run: AbortController | null = null
 const listeners = new Set<() => void>()
-const set = (patch: Partial<Kit>) => { kit = { ...kit, ...patch }; listeners.forEach((f) => f()) }
+const set = (patch: Partial<Kit>) => { kit = { ...kit, ...patch }; listeners.forEach((f) => f()); if ('sets' in patch || 'drawn' in patch || 'held' in patch || 'lost' in patch) keep() }
 export const useKit = () => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => kit)
 
 const rests = new WeakMap<File, Map<string, Rest>>()
@@ -61,6 +62,25 @@ function restOf(file: File, model: string): Rest {
   rests.set(file, all); all.set(model, rest)
   return rest
 }
+/** the backdrops, what was drawn after each, and the sets that wait: in one record, so that what is shared in it still is
+ *  when it is read. A moment after a change, as a picture that came is put in its place */
+type KeptKit = Pick<Kit, 'theme' | 'upright' | 'held' | 'lost'> & { sets: (File | null)[]; rests: [File, [string, Rest][]][] }
+let keeping: ReturnType<typeof setTimeout> | undefined
+function keep() {
+  clearTimeout(keeping)
+  keeping = setTimeout(() => {
+    const { theme, upright, held, lost } = kit, sets = kit.sets.map((s) => isDrawn(s ?? undefined) ? (s as { file: File }).file : null)
+    const files = new Set([...sets, ...held.map((j) => j.file), lost?.file].filter((f): f is File => !!f))
+    const value: KeptKit = { theme, upright, held, lost, sets, rests: [...files].map((f) => [f, [...rests.get(f) ?? []]]) }
+    void keepDrawn('set', value).catch((e: unknown) => console.warn('A set that was drawn was not kept', e))
+  }, 100)
+}
+void keptDrawn<KeptKit>('set').then((was) => {
+  if (!was?.theme || kit.step || kit.sets.length) return
+  for (const [file, all] of was.rests) rests.set(file, new Map(all))
+  kit = { ...kit, theme: was.theme, upright: was.upright, held: was.held, lost: was.lost, sets: was.sets.map((f) => f ? shotOf(f) : { error: tr('已取消') }) }
+  listeners.forEach((f) => f())
+}).catch(() => { /* none, or no storage */ })
 /** the empty room is drawn with the things: without either the backdrop picked stays the room */
 const sheetsToDraw = (rest: Rest | undefined, want: Extras) => EXTRAS.reduce((n, k) => n + (want[k] ? (rest?.cut[k] || rest?.sheets[k] ? 0 : 1) + (k === 'things' && !rest?.room ? 1 : 0) : 0), 0)
 /** how many pictures are still to be drawn for the set of this backdrop (none picked: of any new one); clear: the model

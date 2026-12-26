@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { askBeforeLeaving, wouldLose } from '../src/leaving'
+import { askBeforeLeaving, drawing, whileDrawn, wouldLose } from '../src/leaving'
 
 const idle = { running: false, mode: 'conversation' } as const
 
@@ -22,4 +22,12 @@ test('the page\'s beforeunload is cancelled only while busy, and the guard comes
   assert.equal(leave(), false, 'recording: the app asks')
   stop()
   assert.equal(leave(), true)
+})
+
+test('a picture being drawn is paid for: leaving before it is here would lose it', async () => {
+  const idle = { running: false, mode: 'chat' as const }
+  let here = (_: string) => {}, never = (_: Error) => {}
+  const one = whileDrawn(new Promise<string>((yes) => { here = yes })), two = whileDrawn(new Promise<string>((_, no) => { never = no }))
+  assert.equal(wouldLose('idle', idle), true); here('picture'); assert.equal(await one, 'picture'); assert.equal(drawing(), true)
+  never(new Error('refused')); await assert.rejects(two); assert.equal(wouldLose('idle', idle), false)
 })

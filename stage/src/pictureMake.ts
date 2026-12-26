@@ -1,7 +1,7 @@
 // 画一张, as it runs (PictureMaker.tsx shows it). It lives here, not in the card: closed and opened again, the card still
 // says a picture is being drawn, so it isn't asked and paid for twice, and one that is done finds its way to the stage.
 import { useSyncExternalStore } from 'react'
-import { imageBackground, pictureFile } from './assets'
+import { assetUrl, imageBackground, pictureFile } from './assets'
 import { aiFetch, failed, type ModelConfig } from './brain'
 import { drawPicture, pictureService, type Draw } from './drawPicture'
 import { tr } from './i18n'
@@ -10,6 +10,7 @@ import { picturePrompt } from './picturePrompt'
 import { store, uid, type Scene } from './scene'
 import { ui } from './shell/ui'
 import { castPicture, standing, trimmed } from './stagePicture'
+import { keepDrawn, keptDrawn } from './vault'
 import type { Look } from './widgets'
 
 type Picture = Awaited<ReturnType<typeof pictureFile>> & { what: Draw; name: string }
@@ -18,6 +19,12 @@ export type Making = { busy: boolean; error: string; held: Picture | null }
 let state: Making = { busy: false, error: '', held: null }, run: AbortController | null = null
 const listeners = new Set<() => void>()
 const set = (patch: Partial<Making>) => { state = { ...state, ...patch }; listeners.forEach((f) => f()) }
+/** kept until it is on the stage, also when the window is closed before that */
+function hold(held: Picture | null) {
+  set({ held, error: '' })
+  void keepDrawn('picture', { held }).catch((e: unknown) => console.warn('A picture that waits was not kept', e))
+}
+void keptDrawn<{ held: Picture | null }>('picture').then(async (was) => { if (was?.held && !state.held) set({ held: { ...was.held, url: await assetUrl(was.held.key) } }) }).catch(() => { /* none, or its picture is gone */ })
 export const useMaking = () => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => state)
 /** in the card; said at the bottom of the window when its page is not in sight */
 const tell = (error: string) => { set({ error }); ui.sayFor('picture', error) }
@@ -30,7 +37,7 @@ function place(picture: Picture, there: Scene) {
   store.addImage(there.id, { id: uid(), kind: 'image', asset: picture.key, url: picture.url, name: picture.name, x: Math.round((there.width - w) / 2), y: Math.round((there.height - h) / 2), w: Math.round(w), h: Math.round(h) })
 }
 /** the one that waited, into the scene that is open now */
-export function placeHeld() { if (state.held) { place(state.held, store.get()); set({ held: null, error: '' }) } }
+export function placeHeld() { if (state.held) { place(state.held, store.get()); hold(null) } }
 
 /** draws one and puts it on the scene it was asked for. like: shown the cast there, to draw in the same hand */
 export async function makePicture(c: ModelConfig, { model, what, words, look, like }: { model: string; what: Draw; words: string; look: Look; like: boolean }) {
@@ -46,7 +53,7 @@ export async function makePicture(c: ModelConfig, { model, what, words, look, li
     const cut = what === 'sticker' ? await trimmed(file) : { file, clear: true }
     const picture = { ...await pictureFile(cut.file, true), what, name: [...words.trim()].slice(0, 20).join('') }, there = store.project().scenes.find((s) => s.id === scene.id)
     if (!here()) return
-    if (!there) { set({ held: picture }); tell(tr('原来的镜头不在了，画好的图还留着')); return }
+    if (!there) { hold(picture); tell(tr('原来的镜头不在了，画好的图还留着')); return }
     place(picture, there)
     if (picture.unsaved) tell(tr(UNSAVED))
     else if (!cut.clear) tell(tr('这张没有透明底，已照样放到舞台上；不想要可以撤销'))

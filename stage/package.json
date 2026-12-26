@@ -42,7 +42,7 @@
     "test:widgets": "node test/widgets.mjs",
     "test:shot-keys": "node test/shot-keys.mjs",
     "test:sounds": "node test/sounds.mjs",
-    "test:kit": "node test/kit.mjs && node test/kit-retry.mjs && node test/kit-upright.mjs && node test/wipe.mjs",
+    "test:kit": "node test/kit.mjs && node test/kit-retry.mjs && node test/kit-kept.mjs && node test/kit-upright.mjs && node test/wipe.mjs",
     "test:throws": "node test/throws.mjs",
     "test:gamepad": "node test/gamepad.mjs",
     "test:journey": "node test/journey.mjs",
