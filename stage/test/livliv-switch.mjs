@@ -163,7 +163,7 @@ try {
   const saved = () => page.evaluate(async () => { const c = (await import('/src/brain.ts')).previousModelConfig(); return { airi: c.airi !== false, key: c.key, model: c.model } })
   await model.locator('.advanced-options summary').click()
   for (const airi of [false, true]) {
-    await model.locator('.advanced-options .switch').click()
+    await model.locator('.advanced-options .switch', { hasText: '会话优先使用 AIRI' }).click()
     assert.deepEqual(await saved(), { airi, key: 'test-only', model: 'own-model' }, 'AIRI ' + (airi ? 'on' : 'off') + ' at once')
     assert.deepEqual(await state(page), { text: true, voice: true, kind: 'livliv' }, 'still livliv.ai\'s text')
   }
