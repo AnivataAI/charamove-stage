@@ -15,6 +15,9 @@ try {
   const scenes = () => page.evaluate(() => window.__stage.store.project().scenes.length)
   const pictures = () => page.evaluate(() => new Promise((done, no) => { const open = indexedDB.open('livliv-stage'); open.onerror = () => no(open.error); open.onsuccess = () => { const all = open.result.transaction('assets').objectStore('assets').getAllKeys(); all.onsuccess = () => { open.result.close(); done(all.result.filter((k) => !String(k).startsWith('drawn:')).length) } } }))
 
+  /** how many pictures drawn after a backdrop are in the kept set */
+  const came = () => page.evaluate(() => new Promise((done, no) => { const open = indexedDB.open('livliv-stage'); open.onerror = () => no(open.error); open.onsuccess = () => { const set = open.result.transaction('assets').objectStore('assets').get('drawn:set'); set.onsuccess = () => { open.result.close(); done((set.result?.rests ?? []).flatMap(([, all]) => all).reduce((n, [, r]) => n + [r.wait, r.room, ...Object.values(r.sheets)].filter(Boolean).length, 0)) } } }))
+
   // three backdrops, one of them failed: the two there after a reload, and the one that failed can be drawn by itself
   await card('生成整套画面'); service.answer = (_, n) => n === 2 ? 500 : null
   await kit.getByRole('textbox').fill('粉色系的小卧室'); await button('先画 3 张样图').click(); await images(2); await idle()
@@ -23,7 +26,9 @@ try {
 
   // the rest given up half way: what had come is not drawn again
   let asked = 0; service.answer = () => ++asked > 3 ? new Promise(() => {}) : null
-  await button('样图 1').click(); await button('用这张做整套').click(); for (let i = 0; i < 200 && asked < 6; i++) await page.waitForTimeout(50); assert.equal(asked, 6); await page.waitForTimeout(400)
+  await button('样图 1').click(); await button('用这张做整套').click(); for (let i = 0; i < 200 && asked < 6; i++) await page.waitForTimeout(50); assert.equal(asked, 6)
+  // each is kept as it comes, the others still being drawn: on a slow machine only after the sheets before it are cut
+  for (let i = 0; i < 400 && await came() < 3; i++) await page.waitForTimeout(50); assert.equal(await came(), 3)
   await again(); await images(3); const before = await scenes(), paid = drawn.length
   service.answer = () => null; await button('样图 1').click(); await button('用这张做整套').click(); await page.waitForFunction((n) => window.__stage.store.project().scenes.length === n + 6, before); await idle()
   assert.equal(drawn.length - paid, 3, 'only the three that had not come')
