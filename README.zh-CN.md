@@ -29,7 +29,7 @@
 
 ## 今天做什么
 
-Stage 1.0 从「你来做什么」开始。选一个目标：准备清单只列它还缺的东西，每一项都有 **测试** 按钮，最后一个按钮开始。
+Stage 从「你来做什么」开始。选一个目标：准备清单只列它还缺的东西，每一项都有 **测试** 按钮，最后一个按钮开始。
 
 | 目标 | 会发生什么 |
 |---|---|
@@ -40,7 +40,7 @@ Stage 1.0 从「你来做什么」开始。选一个目标：准备清单只列�
 
 还没想好？点 **先看一段演示**：免费，什么都不用设置。
 
-<p align="center"><img src="media/start-zh.jpg" alt="Stage 1.0 的开始页：我来演、AI 来开播、和角色聊天、做一段视频，还有一段演示" width="720"></p>
+<p align="center"><img src="media/start-zh.jpg" alt="Stage 的开始页：我来演、AI 来开播、和角色聊天、做一段视频，还有一段演示" width="720"></p>
 
 ## 看看里面
 
@@ -70,7 +70,7 @@ Stage 1.0 从「你来做什么」开始。选一个目标：准备清单只列�
 ## 都能做什么
 
 - **任何 AI。** 用你自己的密钥（OpenAI、阿里云百炼、DeepSeek、Kimi、智谱、硅基流动、OpenRouter，或任何兼容 OpenAI 的服务），
-  不需要密钥的[本机模型](#不用密钥的本机模型)，或者 livliv.ai 帐号。一对一聊天由 [Project AIRI](https://github.com/moeru-ai/airi) 提供记忆。
+  不需要密钥的[本机模型](#不用密钥的本机模型)，或者 livliv.ai 帐号。聊天（一个或几个 AI 角色）由 [Project AIRI](https://github.com/moeru-ai/airi) 提供记忆。
 - **声音。** OpenAI、阿里云百炼、硅基流动、Aniwaffle、Kokoro，或者用 [Voicebox](https://voicebox.sh) 在你的电脑上免费发声（桌面版）。
   支持按住说话和实时通话。
 - **直播。** Twitch 弹幕、B站弹幕（桌面版，可以直接读，也可以由 [blivechat](https://github.com/xfgryujk/blivechat) 转来）、输出到 OBS（桌面版能替你设好 OBS，并一起切换场景）、用摄像头面捕、手柄、游戏连接和 Neuro SDK，还能请朋友一起上台。
@@ -90,8 +90,8 @@ Stage 1.0 从「你来做什么」开始。选一个目标：准备清单只列�
 
 | | |
 |---|---|
-| **macOS** · Apple 芯片和 Intel | [下载 1.0](https://github.com/livliv-dev/stage/releases/latest)，或在「终端」里：`curl -fsSL https://livliv.ai/stage/install.sh \| bash` |
-| **Windows** · x64 | [下载 1.0](https://github.com/livliv-dev/stage/releases/latest) |
+| **macOS** · Apple 芯片和 Intel | [下载 1.1](https://github.com/livliv-dev/stage/releases/latest)，或在「终端」里：`curl -fsSL https://livliv.ai/stage/install.sh \| bash` |
+| **Windows** · x64 | [下载 1.1](https://github.com/livliv-dev/stage/releases/latest) |
 | **网页版** · 不用安装，功能少一些 | [livliv.ai/stage](https://livliv.ai/stage) |
 
 另有[备用下载](https://downloads.livliv.ai/stage/index.html)，也可以[从源码运行](#开发)。

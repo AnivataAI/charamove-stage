@@ -158,6 +158,15 @@ try {
   assert.match(await page.locator('.connect-section.covered').first().innerText(), /由 livliv\.ai 提供/)
   await page.locator('.connect-section.covered[data-section="model"] .fold').click()
   assert.equal(await page.locator('.connect-section[data-section="model"] input[type="password"]').inputValue(), 'test-only', 'what was saved for your own model is kept')
+  // its AIRI switch has no 保存 to press while livliv.ai writes: it counts at once, and your own model stays as saved
+  const model = page.locator('.connect-section[data-section="model"]')
+  const saved = () => page.evaluate(async () => { const c = (await import('/src/brain.ts')).previousModelConfig(); return { airi: c.airi !== false, key: c.key, model: c.model } })
+  await model.locator('.advanced-options summary').click()
+  for (const airi of [false, true]) {
+    await model.locator('.advanced-options .switch', { hasText: '会话优先使用 AIRI' }).click()
+    assert.deepEqual(await saved(), { airi, key: 'test-only', model: 'own-model' }, 'AIRI ' + (airi ? 'on' : 'off') + ' at once')
+    assert.deepEqual(await state(page), { text: true, voice: true, kind: 'livliv' }, 'still livliv.ai\'s text')
+  }
   // 声音 off: voices yours again; 文字 off too: livliv.ai is off
   await section.locator('.livliv-parts .switch').nth(1).click()
   assert.deepEqual(await state(page), { text: true, voice: false, kind: 'livliv' })

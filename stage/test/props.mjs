@@ -77,6 +77,11 @@ try {
     }
     report.formats.push(i)
   }
+  // one whose body gives no place for its eyes: they can't be chosen, the rest can
+  const eyes = () => page.getByLabel('跟随部位', { exact: true }).locator('option[value=eyes]').evaluate((option) => option.disabled), of = await page.evaluate(() => window.__stage.store.get().items.find((i) => i.id === 'hat').attachment.of)
+  assert.equal(await eyes(), false)
+  const blind = (on) => page.evaluate(([of, on]) => { const { player } = window.__stage.actors.get(of); if (on) { const had = player.getAnchor.bind(player); player.getAnchor = (part) => part === 'eyes' ? null : had(part) } else delete player.getAnchor; const i = window.__stage.store.get().items.find((i) => i.id === 'hat'); window.__stage.store.patch('hat', { flip: !i.flip }) }, [of, on])
+  await blind(true); assert.equal(await eyes(), true); await blind(false); assert.equal(await eyes(), false)
   // Back-to-front drawing uses the same attachment; hiding the parent also hides its prop.
   await page.evaluate(() => { const s = window.__stage.store, items = s.get().items; s.set({ items: [items.find((i) => i.id === 'hat'), ...items.filter((i) => i.id !== 'hat')] }); s.patch('c2', { hidden: true }) })
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.placed.image')).visibility === 'hidden')

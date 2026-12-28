@@ -55,6 +55,10 @@ export async function forget(key: string) {
 export const putAsset = (asset: StoredAsset) => run('readwrite', (s) => s.put(asset), ASSETS)
 export const dropAsset = (key: string) => run('readwrite', (s) => s.delete(key), ASSETS)
 export const getAsset = (key: string) => run<StoredAsset | undefined>('readonly', (s) => s.get(key), ASSETS)
+/** what was drawn, is paid for and isn't on the stage yet (kitMake.ts, pictureMake.ts): the last of each, beside the
+ *  pictures, in a store every version of Stage has */
+export const keepDrawn = (what: 'set' | 'picture', value: object) => run('readwrite', (s) => s.put({ ...value, key: `drawn:${what}` }), ASSETS)
+export const keptDrawn = <T,>(what: 'set' | 'picture') => run<T | undefined>('readonly', (s) => s.get(`drawn:${what}`), ASSETS)
 
 /** Publish all referenced resources together, only after the complete project has been read. */
 export async function importAssets(models: StoredModel[], assets: StoredAsset[], signal?: AbortSignal) {

@@ -3,7 +3,8 @@ import { tr } from '../i18n'
 // (performance.ts). A whole reply from a model (one's own or livliv.ai's) or the demo is made first (with its voice); in
 // a chat it is said sentence by sentence, so the first is heard sooner (a livliv.ai voice is paid by the line: its
 // sentences share one line id); AIRI's reply streams and each
-// sentence is said as it comes. In a 对谈 the next line is made while this one is said (one ahead).
+// sentence is said as it comes. In a 对谈 the next line (AIRI's: the next turn's first sentence) is made while this one
+// is said (one ahead).
 import { actors, type Take } from '../actors'
 import { brainReady, isTooLong, loadBrainConfig, previousModelConfig } from '../brain'
 import { chatHistory } from '../chatHistory'
@@ -16,6 +17,7 @@ import { participants, store, uid, type CharacterItem } from '../scene'
 import { sessionRoute } from '../voiceApi'
 import type { Line } from '../core/lines'
 import { brainEngine, type Engine, type TurnRequest, type Utterance } from '../brains/engines'
+import { airiMemoryLimit } from '../brains/engines/airi'
 import { personaOf } from '../brains/persona'
 import { counted, GenerationLimit, spend, spent, turnLimit as linesFor } from './budget'
 import { castKey, NeedModel, played, TURN_INTERRUPTED, voices, VoiceFailed } from './context'
@@ -23,8 +25,8 @@ import { holds, inbox, someViewer, speechHeld, wake, YOURS } from './inbox'
 import { checkMemory, memoryIdsOf } from './memoryGate'
 import { across } from './order'
 import { byOrder, pick, picked } from './speakers'
-import { cut, deliver, takeCutting, tellSpeech, type LineSpeech } from './performance'
-import { current, type Run } from './run'
+import { cut, deliver, isCutting, takeCutting, tellSpeech, type LineSpeech } from './performance'
+import { current, isBound, seesAiriVision, type Run } from './run'
 import { conversation, set } from './state'
 import { untilFree, waitWhile } from './wake'
 import { sayEach } from './stream'
@@ -47,7 +49,7 @@ function castFor(me: CharacterItem): TurnRequest['cast'] {
 }
 
 /** a turn as every engine is asked it: the speaker and its card, the cast, what it answers from, how to answer */
-function turnRequest(me: CharacterItem, cast: TurnRequest['cast'], context: Pick<TurnRequest['context'], 'lines' | 'summary' | 'memories' | 'memoryCount' | 'viewer' | 'event' | 'replyToOwner' | 'game' | 'frame'>,
+function turnRequest(me: CharacterItem, cast: TurnRequest['cast'], context: Pick<TurnRequest['context'], 'lines' | 'summary' | 'memories' | 'memoryCount' | 'viewer' | 'event' | 'replyToOwner' | 'game' | 'frame' | 'gameLead' | 'seesScreen'>,
   constraints: Pick<TurnRequest['constraints'], 'cutIn' | 'allowBatch' | 'verifyMemory'>): TurnRequest {
   const s = store.get(), { sessionId, scope, mode } = conversation()
   return {
@@ -119,7 +121,8 @@ async function makeLine(run: Run, me: CharacterItem, signal: AbortSignal, audien
   const bySentence = sentenceBySentence(conversation().mode)
   const take = bySentence ? undefined : await actors.get(me.id)?.prepare(r.text, r.emotion, aloud, signal, r.audio)
   signal.throwIfAborted()
-  if (run.liveOptions && !run.liveOptions.textOnly && take?.mute) throw new Error(actors.get(me.id)?.voiceError || tr("角色还没有声音，在角色卡里选一个"), { cause: actors.get(me.id)?.voiceCause })
+  // one with no voice for it any more (sessionRoute 'none') is a subtitle, as its card says
+  if (run.liveOptions && !run.liveOptions.textOnly && take?.mute && sessionRoute(me) !== 'none') throw new Error(actors.get(me.id)?.voiceError || tr("角色还没有声音，在角色卡里选一个"), { cause: actors.get(me.id)?.voiceCause })
   return { r: { ...reply, memoryIds, memoryRevision: context.revision }, take, chat, memoryRevision: context.revision, bySentence }
 }
 
@@ -140,14 +143,15 @@ export function dropAhead(run: Run | null) {
 function makeAhead(run: Run) {
   const t = store.get().talk, last = conversation().lines.at(-1)
   if (conversation().mode !== 'conversation' || run.ahead || current() !== run || run.single || !last || inbox.has(YOURS) || conversation().turns >= turnLimit()) return
-  const cfg = brainOf(run)
+  const cfg = run.airi?.model ?? brainOf(run)
   if (!brainReady(cfg) || (cfg.kind !== 'demo' && t.interrupt)) return
   const who = cfg.kind === 'demo' ? demoSpeaker(voices(), conversation().lines) : byOrder(store.get().talk, voices(), conversation().lines)
   if (!who) return
   if (who.lines !== 'ai') { pick(who.id); return }  // your turn is next: nothing to make, and it stays next
   if (run.switching) return
-  const ctl = new AbortController(), chat = conversation().scope === 'public' ? someViewer() : null
-  run.ahead = { who, after: last.id, topic: store.get().topic, ctl, chat, made: makeLine(run, who, AbortSignal.any([run.signal, ctl.signal]), chat).catch(() => null) }
+  const ctl = new AbortController(), chat = conversation().scope === 'public' ? someViewer() : null, signal = AbortSignal.any([run.signal, ctl.signal])
+  const made = engineNow(run).caps.stream ? openAhead(run, who, signal, chat) : makeLine(run, who, signal, chat)
+  run.ahead = { who, after: last.id, topic: store.get().topic, ctl, chat, made: made.catch(() => null) }
 }
 /** the line made ahead in this session follows what a line said does (performance.ts deliver and cut) */
 export function followLines(run: Run) { run.lineAhead = { started: () => makeAhead(run), dropped: () => dropAhead(run) } }
@@ -174,53 +178,89 @@ function addViewer(chat: Chat | null | undefined) {
   set({ lines: [...conversation().lines, { id: chat.id, who: 'audience', name: tr("弹幕 · {0}", chat.user), text: chat.text, emotion: 'neutral', action: 'none', to: null, human: true, audience: true }] })
 }
 
-/** a turn on an engine that streams (AIRI), its session bound to one character: its reply comes a sentence at a
- *  time, each voiced and said as it comes (the next made ready while one plays); it sees the game's frame or the window
- *  when it can */
-async function streamedTurn(run: Run, me: CharacterItem, chat: Chat | null | undefined, replyToOwner: boolean, signal: AbortSignal, onStart: () => void, onEnd: (cancelled: boolean) => void) {
+/** a turn on an engine that streams (AIRI), its session bound to its characters, asked: what it answers from is read and
+ *  its reply opened (the call goes out with the first sentence taken). The character it is led by (or everyone, when
+ *  shared) sees the game's frame or the window. `ahead`: asked while the line before is said */
+async function openTurn(run: Run, me: CharacterItem, chat: Chat | null | undefined, replyToOwner: boolean, signal: AbortSignal, ahead = false) {
   const { bound, airi } = run, engine = engineNow(run)
   const actor = actors.get(me.id), profile = me.profileId ?? me.id
-  const { sessionId, scope } = conversation(), windowId = airi?.windowId, event = run.event
-  if (!bound || bound.actorId !== me.id || !sessionId || actor?.status !== 'ready' || run.boundProfiles !== castKey()) throw new Error(tr('参与角色已改变，请重新开始会话'))
-  if (spent(conversation())) throw new GenerationLimit()
+  const { sessionId, scope, mode } = conversation(), windowId = airi?.windowId, event = run.event
+  if (!bound || !isBound(bound, me.id) || !sessionId || actor?.status !== 'ready' || run.boundProfiles !== castKey()) throw new Error(tr('参与角色已改变，请重新开始会话'))
+  if (mode !== 'conversation' && spent(conversation())) throw new GenerationLimit()
+  const cast = castFor(me)
+  const cutIn = !ahead && takeCutting()
+  const viewer = chat === undefined ? (mode === 'conversation' && scope === 'public' ? someViewer() : null) : chat
   const context = await recalled(engine, profile, scope)
   const verifyMemory = async () => {
     await checkMemory(memory, profile, scope, context.revision)
     signal.throwIfAborted()
   }
   signal.throwIfAborted()
-  const snapshot = engine.caps.tools && airi?.game ? await desktop?.airiGame?.snapshot(airi.game.id, true) : undefined
+  const wantVision = !!airi && seesAiriVision(airi, me.id)
+  const snapshot = engine.caps.tools && airi?.game ? await desktop?.airiGame?.snapshot(airi.game.id, wantVision) : undefined
   signal.throwIfAborted()
-  const frame = snapshot?.frame ?? (engine.caps.vision && windowId ? await desktop?.vision?.frame(windowId) : undefined)
+  const frame = wantVision ? (snapshot?.frame ?? (engine.caps.vision && windowId ? await desktop?.vision?.frame(windowId) : undefined)) : undefined
   signal.throwIfAborted()
-  if (windowId && !frame) throw new Error(tr('游戏窗口已关闭或屏幕录制权限不可用'))
-  const memories = engine.caps.memories ? context.memories.slice(0, engine.caps.memories) : context.memories
+  if (wantVision && windowId && !frame) throw new Error(tr('游戏窗口已关闭或屏幕录制权限不可用'))
+  const memoryCap = engine.id === 'airi' ? airiMemoryLimit(1 + cast.others.length) : engine.caps.memories
+  const memories = memoryCap ? context.memories.slice(0, memoryCap) : context.memories
   const memoryIds = memoryIdsOf({ ...context, memories })
-  const textOnly = run.liveOptions?.textOnly === true
-  set(counted(conversation()))
-  addViewer(chat)
-  const request = turnRequest(me, castFor(me), {
-    lines: context.lines, summary: context.summary, memories, memoryCount: context.memories.length, viewer: chat ? { id: chat.id, user: chat.user, text: chat.text } : null, event: event ?? undefined, replyToOwner,
+  const gameLead = airi && (airi.game || windowId) && cast.others.length > 0
+    ? (me.id === airi.actorId ? me.name : cast.others.find((c) => c.id === airi.actorId)?.name)
+    : undefined
+  if (mode !== 'conversation') set(counted(conversation()))
+  const request = turnRequest(me, cast, {
+    lines: context.lines, summary: context.summary, memories, memoryCount: context.memories.length,
+    viewer: viewer ? { id: viewer.id, user: viewer.user, text: viewer.text } : null, event: event ?? undefined, replyToOwner,
     game: snapshot?.state, ...(frame ? { frame } : {}),
-  }, { cutIn: false, allowBatch: !airi?.game && !windowId, verifyMemory })
-  const answer = replyOf(engine, request, signal)
+    ...(gameLead ? { gameLead, seesScreen: wantVision } : {}),
+  }, { cutIn, allowBatch: !airi?.game && !(wantVision && windowId), verifyMemory })
+  // each sentence's voice is made while the one before is said, all under one line id (a livliv.ai voice is paid by the
+  // line)
+  const voiced = uid(), aloud = () => run.liveOptions?.textOnly !== true && !actor.item.muted
+  const voice = (line: Utterance) => actor.prepare(line.text, line.emotion, aloud(), signal, undefined, voiced)
+  return { answer: replyOf(engine, request, signal), voice, aloud, viewer, actor, sessionId, scope, mode, event, memoryIds, memoryRevision: context.revision, verifyMemory, first: null as { line: Utterance; take: Take } | null }
+}
+type Opened = Awaited<ReturnType<typeof openTurn>>
+
+/** the next turn of a 对谈 asked while the last sentence before it is said: its first sentence with its voice, so it
+ *  follows at once; the rest comes as it is said. Null when nothing came (it is asked again on its turn) */
+async function openAhead(run: Run, me: CharacterItem, signal: AbortSignal, chat: Chat | null): Promise<Opened | null> {
+  const opened = await openTurn(run, me, chat, false, signal, true), next = await opened.answer.next()
+  if (next.done) return null
+  return { ...opened, first: { line: next.value, take: await opened.voice(next.value) } }
+}
+/** a reply whose first line was taken already, from its start */
+async function* fromFirst(first: Utterance, rest: AsyncGenerator<Utterance>) {
+  try { yield first; yield* rest } finally { await rest.return(undefined) }
+}
+
+/** a streamed turn said: a sentence at a time as it comes, the next made ready while one plays */
+async function streamedTurn(run: Run, me: CharacterItem, opened: Opened, signal: AbortSignal, onStart: () => void, onEnd: (cancelled: boolean) => void) {
+  const { actor, sessionId, scope, mode, event, memoryIds, memoryRevision, verifyMemory, first } = opened
+  addViewer(opened.viewer)
   const speech: LineSpeech = {
-    final: false, onStart, onEnd,
+    // characters cut in on each other (AI 抢话) only among themselves, where the one cutting in speaks next: an answer to
+    // you or a viewer is said to its end
+    final: false, onStart, onEnd, cuttable: mode === 'conversation',
     beforeStart: () => untilFree(speechHeld, wake, signal, async () => {
       if (conversation().sessionId !== sessionId || conversation().scope !== scope || run.boundProfiles !== castKey() || actors.get(me.id) !== actor) throw new Error(tr('参与角色已改变，请重新开始会话'))
       await verifyMemory()
     }),
   }
-  // each sentence's voice is made while the one before is said, all under one line id (a livliv.ai voice is paid by the
-  // line); the turn counts once the first is said
-  const voiced = uid()
-  const said = await sayEach(answer, signal, async (line) => {
-    const aloud = !textOnly && !actor.item.muted
-    const take = await actor.prepare(line.text, line.emotion, aloud, signal, undefined, voiced)
+  // the turn counts once its first sentence is said
+  const said = await sayEach(first ? fromFirst(first.line, opened.answer) : opened.answer, signal, async (line) => {
+    const take = line === first?.line ? first.take : await opened.voice(line)
     signal.throwIfAborted()
-    silentOrHeard(me, take, aloud)
+    silentOrHeard(me, take, opened.aloud())
     return take
-  }, (line, take) => deliver({ id: uid(), who: me.id, name: me.name, ...line, memoryIds, memoryRevision: context.revision }, me, signal, take, speech, run.lineAhead),
+  }, async (line, take, more) => {
+    const id = uid()
+    // the line made ahead follows the turn's last sentence, once the stream has shown it is the last
+    const started = () => { void more.then((another) => { if (!another && conversation().speaking?.id === id) run.lineAhead?.started() }, () => {}) }
+    await deliver({ id, who: me.id, name: me.name, ...line, memoryIds, memoryRevision }, me, signal, take, speech, { started, dropped: () => run.lineAhead?.dropped() })
+    return !isCutting()
+  },
   () => set({ thinking: null, turns: conversation().turns + 1 }))
   if (!said && event?.reply !== 'maybe') throw new Error(tr('模型没有返回可播放的回复'))
 }
@@ -255,12 +295,14 @@ export async function speakTurn(run: Run, me: CharacterItem, parent: AbortSignal
   const prepared = aheadStill(run)?.who.id === me.id ? run.ahead : null
   const cancelPrepared = () => prepared?.ctl.abort(signal.reason)
   try {
-    if (engineNow(run).caps.stream) {
-      await streamedTurn(run, me, audience, replyToOwner, signal, () => { spoke = true }, (cancelled) => { hadCut ||= cancelled })
-      return true
-    }
     if (!prepared) dropAhead(run)
     else { run.ahead = null; signal.addEventListener('abort', cancelPrepared, { once: true }) }
+    if (engineNow(run).caps.stream) {
+      const opened = prepared ? await prepared.made as Opened | null : null
+      signal.throwIfAborted()
+      await streamedTurn(run, me, opened ?? await openTurn(run, me, prepared?.chat ?? audience, replyToOwner, signal), signal, () => { spoke = true }, (cancelled) => { hadCut ||= cancelled })
+      return true
+    }
     const made = prepared ? await prepared.made as Made | null : null
     signal.throwIfAborted()
     const { r, take, chat, memoryRevision, bySentence } = made ?? await makeLine(run, me, signal, prepared?.chat ?? audience)
@@ -290,7 +332,7 @@ export async function speakTurn(run: Run, me: CharacterItem, parent: AbortSignal
     if (run.liveOptions && !run.liveOptions.textOnly) {
       await take?.clip?.live?.whole
       const error = actors.get(me.id)?.voiceError
-      if (error) throw new VoiceFailed(error, { cause: actors.get(me.id)?.voiceCause })
+      if (error && sessionRoute(me) !== 'none') throw new VoiceFailed(error, { cause: actors.get(me.id)?.voiceCause })
     }
     return true
   } catch (error) {

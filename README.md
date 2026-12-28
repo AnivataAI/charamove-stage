@@ -29,7 +29,7 @@
 
 ## What are we making today?
 
-Stage 1.0 starts from what you came to do. Pick a goal: its checklist shows only what it still needs, each item with a
+Stage starts from what you came to do. Pick a goal: its checklist shows only what it still needs, each item with a
 **Test** button, and one button starts it.
 
 | Goal | What happens |
@@ -41,7 +41,7 @@ Stage 1.0 starts from what you came to do. Pick a goal: its checklist shows only
 
 Not sure yet? **Watch a demo first**: free, with nothing to set up.
 
-<p align="center"><img src="media/start-en.jpg" alt="Stage 1.0's start page: I perform, AI goes live, Chat with a character, Make a video, and a demo" width="720"></p>
+<p align="center"><img src="media/start-en.jpg" alt="Stage's start page: I perform, AI goes live, Chat with a character, Make a video, and a demo" width="720"></p>
 
 ## A closer look
 
@@ -72,7 +72,7 @@ Not sure yet? **Watch a demo first**: free, with nothing to set up.
 
 - **Any AI.** Your own key (OpenAI, Alibaba Cloud Bailian, DeepSeek, Kimi, Zhipu, SiliconFlow, OpenRouter or any
   OpenAI-compatible service), a [local model](#local-models-no-key) with no key, or your livliv.ai account.
-  [Project AIRI](https://github.com/moeru-ai/airi) gives a one-on-one chat its memory.
+  [Project AIRI](https://github.com/moeru-ai/airi) gives chats their memory, with one AI character or several.
 - **Voices.** OpenAI, Alibaba Cloud Bailian, SiliconFlow, Aniwaffle, Kokoro, or [Voicebox](https://voicebox.sh) for free voices on your
   computer (desktop app). Push to talk, and realtime voice calls.
 - **Live.** Twitch chat, Bilibili chat (desktop app; by itself or through
@@ -100,8 +100,8 @@ Questions, and how Stage differs from other AI VTuber projects: [FAQ](docs/faq.m
 
 | | |
 |---|---|
-| **macOS** · Apple silicon and Intel | [Download 1.0](https://github.com/livliv-dev/stage/releases/latest), or in Terminal: `curl -fsSL https://livliv.ai/stage/install.sh \| bash` |
-| **Windows** · x64 | [Download 1.0](https://github.com/livliv-dev/stage/releases/latest) |
+| **macOS** · Apple silicon and Intel | [Download 1.1](https://github.com/livliv-dev/stage/releases/latest), or in Terminal: `curl -fsSL https://livliv.ai/stage/install.sh \| bash` |
+| **Windows** · x64 | [Download 1.1](https://github.com/livliv-dev/stage/releases/latest) |
 | **Web** · nothing to install, fewer features | [livliv.ai/stage](https://livliv.ai/stage) |
 
 Also: a [backup download](https://downloads.livliv.ai/stage/index.html), and [running it from source](#develop).

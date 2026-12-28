@@ -48,7 +48,7 @@ your computer. Stage collects no usage data. See [Privacy](../README.md#privacy)
 
 ## Why does my computer warn me when I open it?
 
-The 1.0 app isn't signed yet. [Try it](../README.md#try-it) shows how to open it on macOS and Windows, one time.
+The app isn't signed yet. [Try it](../README.md#try-it) shows how to open it on macOS and Windows, one time.
 
 ## How is Stage different from other AI VTuber projects?
 

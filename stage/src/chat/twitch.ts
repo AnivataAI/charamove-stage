@@ -2,6 +2,10 @@ import { tr } from '../i18n'
 // Twitch's public chat, read without signing in: IRC over a WebSocket, as an anonymous viewer.
 import type { ChatSink, ChatSource } from './source'
 
+/** how long the line may be quiet before it is asked whether it is there, and how long it may take to answer (Twitch itself
+ *  asks every five minutes or so) */
+const QUIET = 60_000, ANSWER = 10_000
+
 // IRC tags (twitch.tv/tags): key=value;…, with \s \: \\ \r \n standing for what they replace
 const tagsOf = (raw: string | undefined) => new Map((raw ?? '').split(';').filter(Boolean).map((kv) => {
   const at = kv.indexOf('='), key = at < 0 ? kv : kv.slice(0, at), value = at < 0 ? '' : kv.slice(at + 1)
@@ -35,13 +39,28 @@ function open(channel: string, sink: ChatSink) {
     } else if (kind === 'subgift' && !partOfBundle(tags, now)) sink.given(user, { kind: 'gift', count: 1 }, id)
   }
   let ws: WebSocket | null = null, closed = false
-  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let retryTimer: ReturnType<typeof setTimeout> | undefined, quiet: ReturnType<typeof setTimeout> | undefined
   function connect(attempt: number) {
     if (closed) return
     const socket = new WebSocket('wss://irc-ws.chat.twitch.tv:443')
     ws = socket
+    /** gone: tried again until it is back or you disconnect (a network drop ends nothing): 2, 4, 8 … s, at most a minute apart */
+    const lost = () => {
+      if (ws !== socket) return
+      ws = null; clearTimeout(quiet)
+      const delay = Math.min(60_000, 2000 * 2 ** attempt)
+      sink.retrying(tr("连接中断，") + delay / 1000 + tr(" 秒后重试"))
+      retryTimer = setTimeout(() => connect(attempt + 1), delay)
+    }
+    /** heard from: a network that went away can leave the socket open with nothing coming, so a line quiet for long is
+     *  asked, and given up when that isn't answered either */
+    const heard = () => {
+      clearTimeout(quiet)
+      quiet = setTimeout(() => { socket.send('PING :livliv'); quiet = setTimeout(() => { lost(); socket.close() }, ANSWER) }, QUIET)
+    }
     socket.onopen = () => {
       if (ws !== socket) return
+      heard()
       // commands: subscriptions and gifts (USERNOTICE); tags: who, the message's id, the Bits of a cheer
       socket.send('CAP REQ :twitch.tv/tags twitch.tv/commands'); socket.send('PASS SCHMOOPIIE')
       socket.send('NICK justinfan' + (10000 + Math.floor(Math.random() * 80000)))
@@ -49,6 +68,7 @@ function open(channel: string, sink: ChatSink) {
     }
     socket.onmessage = (event) => {
       if (ws !== socket) return
+      heard()
       for (const line of String(event.data).split('\r\n')) {
         if (line.startsWith('PING')) { socket.send(line.replace('PING', 'PONG')); continue }
         if (/^(?:@\S+ )?(?::\S+ )?RECONNECT\b/.test(line)) { socket.close(); continue }
@@ -67,18 +87,11 @@ function open(channel: string, sink: ChatSink) {
       }
     }
     socket.onerror = () => { if (ws === socket) sink.trouble(tr("连接中断，正在重试")) }
-    socket.onclose = () => {
-      if (ws !== socket) return
-      ws = null
-      // tried again until it is back or you disconnect (a network drop ends nothing): 2, 4, 8 … s, at most a minute apart
-      const delay = Math.min(60_000, 2000 * 2 ** attempt)
-      sink.retrying(tr("连接中断，") + delay / 1000 + tr(" 秒后重试"))
-      retryTimer = setTimeout(() => connect(attempt + 1), delay)
-    }
+    socket.onclose = lost
   }
   connect(0)
   return () => {
-    closed = true; clearTimeout(retryTimer)
+    closed = true; clearTimeout(retryTimer); clearTimeout(quiet)
     const socket = ws; ws = null; socket?.close()
   }
 }

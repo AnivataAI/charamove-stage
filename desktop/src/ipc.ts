@@ -113,7 +113,7 @@ export function registerIpc(deps: IpcDeps) {
     if (op === 'disconnect') return obs.disconnect()
     if (op === 'forget') return obs.forget()
     if (op === 'setUp') return obs.setUp()
-    if (op === 'scene') return obs.scene(a)
+    if (op === 'scene') return obs.scene(a, b)
     if (op === 'stream' && typeof a === 'boolean') return obs.stream(a)
     throw new Error('Unknown OBS operation')
   })

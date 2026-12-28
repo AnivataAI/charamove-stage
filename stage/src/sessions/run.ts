@@ -21,11 +21,17 @@ export type LineAhead = { started(): void; dropped(): void }
  *  stops it, the viewer's message it answers, and the line with its voice when made */
 export type Ahead = { who: CharacterItem; after: string; topic: string; ctl: AbortController; chat: Chat | null; made: Promise<unknown> }
 
-/** the session is bound to one character (an engine that streams speaks for one): only it answers, what you say cuts
- *  into its turn, and a change of the cast stops the session. airi: what it has besides when it runs on AIRI */
-export type Bound = { actorId: string; airi?: AiriBinding }
-/** the session runs on AIRI: its model, the character it is bound to, a window it sees, a game it plays */
-export type AiriBinding = { model: ModelConfig; actorId: string; windowId: string; game?: AiriGameConnection }
+/** the session is bound to these characters (an engine that streams speaks for them): only they answer, and a change of the
+ *  cast stops the session. airi: what it has besides when it runs on AIRI */
+export type Bound = { actorIds: readonly string[]; airi?: AiriBinding }
+/** the session runs on AIRI: its model, the character it is led by (the window and the game are with it), a window it
+ *  sees, whether the others see it too, a game it plays */
+export type AiriBinding = { model: ModelConfig; actorId: string; windowId: string; shareVision?: boolean; game?: AiriGameConnection }
+
+/** this character is one the session is bound to */
+export const isBound = (bound: Bound, id: string) => bound.actorIds.includes(id)
+/** this character is shown the window or the game's frame */
+export const seesAiriVision = (airi: Pick<AiriBinding, 'actorId' | 'shareVision'>, id: string) => !!airi.shareVision || airi.actorId === id
 
 export class Run {
   /** stops the session */
@@ -40,11 +46,11 @@ export class Run {
    *  turn runs on the brain set up at that moment (a model of one's own, LivLiv's points, the demo), so a model changed
    *  mid-session answers the next line */
   engine: Engine | null = null
-  /** the one character it is bound to (sessions/airiBinding.ts); null: any of the cast speaks */
+  /** the characters it is bound to (sessions/airiBinding.ts); null: any of the cast speaks */
   bound: Bound | null = null
   /** what it has of AIRI, when it runs on it (part of `bound`) */
   get airi() { return this.bound?.airi ?? null }
-  set airi(airi: AiriBinding | null) { this.bound = airi && { actorId: airi.actorId, airi } }
+  set airi(airi: AiriBinding | null) { this.bound = airi && { actorIds: [airi.actorId], airi } }
   /** the AI cast the session started with (its profiles): a change stops it */
   boundProfiles = ''
   /** what it may spend, settled when it started (sessions/spend.ts) */

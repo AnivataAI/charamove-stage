@@ -254,6 +254,7 @@ try {
   await watching.getByRole('button', { name: '只有我', exact: true }).click(); await page.keyboard.press('Escape'); await room.waitFor({ state: 'hidden' })
   // a new text starts clear of the AI label; its colours stand six in a row, and so does the stage's background
   // (square: where the label reaches lowest)
+  await page.evaluate(async () => { (await import('/src/aiLabel.ts')).setAiLabel(true) })
   const shape = await page.evaluate(() => { const { store } = window.__stage, { width, height } = store.get(); store.set({ width: 1080, height: 1080 }); return { was: { width, height }, chosen: store.selected() } })
   await page.locator('[data-tool=text]').click(); await page.locator('.swatches').first().waitFor()
   const added = await page.evaluate(() => { const { store } = window.__stage, scene = store.get(), label = document.querySelector('.ai-label'); return { id: store.selected(), top: scene.items.find((i) => i.id === store.selected()).y, label: label.offsetTop + label.offsetHeight } })

@@ -23,6 +23,14 @@ export function unreachable(error: unknown, host: string, signal?: AbortSignal |
   return new Unreachable(host, error)
 }
 
+/** an answer read to its end: one that breaks off on its way is a service out of reach too, not the browser's "network error" */
+export const read = <T,>(body: Promise<T>, url: string, signal?: AbortSignal | null): Promise<T> => body.catch((error: unknown) => { throw broken(error, url, signal) })
+export function broken(error: unknown, url: string, signal?: AbortSignal | null): unknown {
+  let host = url
+  try { host = new URL(url).host } catch { /* not a URL */ }
+  return unreachable(error, host, signal)
+}
+
 /** a request of the page; in the desktop app one it passed on that got no answer comes back as a 502 naming the host
  *  (UNREACHABLE_HEADER), and fails as Unreachable like the browser's own failure */
 export async function desktopFetch(url: string, init: RequestInit = {}): Promise<Response> {

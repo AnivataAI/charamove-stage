@@ -14,12 +14,12 @@ import { sleep } from '../wake'
 
 const voiceFailureGoesOn = (error: unknown) => error instanceof VoiceFailed ? 'on' as const : null
 // at its end the stage stops showing a turn; the last line's held expression and the listeners' reactions play out
-const ended: Policy['ended'] = { needModel: 'conversation', failure: (error) => ({ error: (error as Error).message }), reset: { waiting: null }, silence: 'none' }
+const ended: Policy['ended'] = { needModel: 'conversation', failure: (error) => ({ error: (error as Error).message }), reset: { waiting: null, engine: undefined }, silence: 'none' }
 
 /** 对谈: they talk until the lines are said */
-export function duetPolicy(run: Run, env: Env, open: Policy['open']): Policy {
+export function duetPolicy(run: Run, env: Env, open: Policy['open'], close?: Policy['close']): Policy {
   return {
-    kind: 'conversation', open, waitsWhileHeld: false, ended,
+    kind: 'conversation', open, close, waitsWhileHeld: false, ended,
     limits: { reached: () => env.state().turns >= env.lineLimit() },
     next() {
       // the demo goes by its script, and ends with it
@@ -45,10 +45,10 @@ export function duetPolicy(run: Run, env: Env, open: Policy['open']): Policy {
 
 /** a line of yours with nothing running: one AI answer (the one named, else picked freely), and one more to what you
  *  said while it answered */
-export function oncePolicy(env: Env, open: Policy['open']): Policy {
+export function oncePolicy(env: Env, open: Policy['open'], close?: Policy['close']): Policy {
   let answered = false
   return {
-    kind: 'conversation', open, waitsWhileHeld: false, ended,
+    kind: 'conversation', open, close, waitsWhileHeld: false, ended,
     limits: { reached: () => answered && !env.inbox.has(['typed', 'transcript']) },
     next() {
       const ai = env.cast().filter((x) => x.lines === 'ai'), last = env.state().lines.at(-1)

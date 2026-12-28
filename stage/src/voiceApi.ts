@@ -13,6 +13,7 @@ import { tr } from './i18n'
 // livliv.ai's.
 import { useSyncExternalStore } from 'react'
 import { bailianAudio } from './bailianAudio'
+import { read } from './request'
 import { aiFetch, failed, livlivNow, loadBrainConfig, ownVoicesKnown, previousModelConfig, useBrainConfig, type BrainConfig } from './brain'
 import type { Emotion, StreamingVoice } from './core/lines'
 import { modelId } from './livliv'
@@ -112,7 +113,7 @@ export async function speakApi(s: SpeechApi, text: string, voice: string, emotio
         ...(TONE[emotion] ? { instruction: TONE[emotion] } : {}) } }),
     })
     if (!r.ok) throw await failed(r, 'voice')
-    const { blob } = finished(bailianAudio(await r.text()), 'audio/wav')
+    const { blob } = finished(bailianAudio(await read(r.text(), s.base, signal)), 'audio/wav')
     if (!blob.size) throw new Error(tr('语音接口没有返回声音'))
     return blob
   }
@@ -122,7 +123,7 @@ export async function speakApi(s: SpeechApi, text: string, voice: string, emotio
     body: JSON.stringify({ model: s.model, input: text, voice: voice || s.voice, response_format: 'mp3', ...(rate !== 1 ? { speed: rate } : {}), ...(tone ? { instructions: tone } : {}) }),
   })
   if (!r.ok) throw await failed(r, 'voice')
-  return r.blob()
+  return read(r.blob(), s.base, signal)
 }
 
 /** a WAV of unknown length as it was sent: its header given the real sizes, and its seconds */
@@ -162,7 +163,7 @@ export async function speakLive(s: SpeechApi, text: string, voice: string, emoti
   const whole = (async () => {
     const reader = r.body!.getReader()
     try {
-      for (;;) { const { value, done } = await reader.read(); if (done) break; parts.push(value); wake() }
+      for (;;) { const { value, done } = await read(reader.read(), s.base, signal); if (done) break; parts.push(value); wake() }
       const f = finished(parts, type)
       if (!f.blob.size) throw new Error(tr("语音接口返回了空文件"))
       secs = f.seconds

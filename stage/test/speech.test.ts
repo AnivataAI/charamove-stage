@@ -21,3 +21,8 @@ test('stopping system speech clears the old watchdog even when the browser never
   next.stop(); await next.done
   t.mock.timers.tick(30000); assert.equal(cancellations, 2)
 })
+
+test('a line of kanji alone is Japanese to the mouth where Japanese is chosen, or left open under a Japanese interface', async () => {
+  const { talksJapanese } = await import('../src/speech')
+  assert.deepEqual([['ja', 'zh-Hans'], ['auto', 'ja'], ['auto', 'zh-Hans'], ['auto', 'en'], ['zh', 'ja'], ['en', 'ja']].map(([language, locale]) => talksJapanese(language, locale)), [true, true, false, false, false, false])
+})

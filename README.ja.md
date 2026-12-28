@@ -29,7 +29,7 @@
 
 ## 今日は何をする？
 
-Stage 1.0 は「何をしたいか」から始まります。やりたいことを選ぶと、準備リストにはまだ足りないものだけが並び、
+Stage は「何をしたいか」から始まります。やりたいことを選ぶと、準備リストにはまだ足りないものだけが並び、
 それぞれに **テスト** ボタンがあります。最後はボタンひとつで開始です。
 
 | やりたいこと | どうなるか |
@@ -41,7 +41,7 @@ Stage 1.0 は「何をしたいか」から始まります。やりたいこと�
 
 迷ったら **まずデモを見る**：無料で、設定もいりません。
 
-<p align="center"><img src="media/start-ja.jpg" alt="Stage 1.0 のスタート画面：自分で演じる、AI が配信、キャラクターと話す、動画を作る、そしてデモ" width="720"></p>
+<p align="center"><img src="media/start-ja.jpg" alt="Stage のスタート画面：自分で演じる、AI が配信、キャラクターと話す、動画を作る、そしてデモ" width="720"></p>
 
 ## もっと見る
 
@@ -72,7 +72,7 @@ Stage 1.0 は「何をしたいか」から始まります。やりたいこと�
 
 - **どの AI でも。** 自分の API キー（OpenAI、Alibaba Cloud Model Studio、DeepSeek、Kimi、Zhipu、SiliconFlow、OpenRouter、
   または OpenAI 互換のサービス）、キー不要の[ローカルモデル](#キー不要のローカルモデル)、または livliv.ai アカウント。
-  1 対 1 の会話では [Project AIRI](https://github.com/moeru-ai/airi) が記憶を受け持ちます。
+  会話（AI キャラクター 1 人でも複数でも）では [Project AIRI](https://github.com/moeru-ai/airi) が記憶を受け持ちます。
 - **声。** OpenAI、Alibaba Cloud Model Studio、SiliconFlow、Aniwaffle、Kokoro、または [Voicebox](https://voicebox.sh)
   でこのコンピューター上の無料の声（デスクトップ版）。押して話す、リアルタイム通話にも対応。
 - **配信。** Twitch のコメント、bilibili のコメント（デスクトップ版。直接、または [blivechat](https://github.com/xfgryujk/blivechat) 経由）、OBS 出力（デスクトップ版は OBS の設定とシーン切り替えも）、カメラでのフェイストラッキング、ゲームパッド、ゲーム接続と Neuro SDK、
@@ -93,8 +93,8 @@ Stage 1.0 は「何をしたいか」から始まります。やりたいこと�
 
 | | |
 |---|---|
-| **macOS** · Apple シリコンと Intel | [1.0 をダウンロード](https://github.com/livliv-dev/stage/releases/latest)、またはターミナルで：`curl -fsSL https://livliv.ai/stage/install.sh \| bash` |
-| **Windows** · x64 | [1.0 をダウンロード](https://github.com/livliv-dev/stage/releases/latest) |
+| **macOS** · Apple シリコンと Intel | [1.1 をダウンロード](https://github.com/livliv-dev/stage/releases/latest)、またはターミナルで：`curl -fsSL https://livliv.ai/stage/install.sh \| bash` |
+| **Windows** · x64 | [1.1 をダウンロード](https://github.com/livliv-dev/stage/releases/latest) |
 | **Web** · インストール不要、機能は少なめ | [livliv.ai/stage](https://livliv.ai/stage) |
 
 [予備のダウンロード](https://downloads.livliv.ai/stage/index.html)もあります。[ソースから動かす](#開発)こともできます。

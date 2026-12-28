@@ -4,6 +4,7 @@
 import type { ModelConfig } from './brain'
 import { features, type Host } from './core/platform'
 import { tr } from './i18n'
+import { whileDrawn } from './leaving'
 
 /** sheet: several large things with nothing behind them, on one wider picture */
 export type Draw = 'background' | 'sticker' | 'sheet'
@@ -83,7 +84,8 @@ async function fetched(url: string, signal: AbortSignal, net: Net): Promise<Blob
   }
   throw new Error(tr('图片画好了，但没能取回来'))
 }
-export async function drawPicture(c: ModelConfig, job: Job, signal: AbortSignal, net: Net): Promise<File> {
+export const drawPicture = (c: ModelConfig, job: Job, signal: AbortSignal, net: Net) => whileDrawn(draw(c, job, signal, net))
+async function draw(c: ModelConfig, job: Job, signal: AbortSignal, net: Net): Promise<File> {
   const service = pictureService(c)
   if (!service) throw new Error(tr('这个服务还不能画图'))
   const r = await net.send(service.url(c.base.replace(/\/+$/, ''), job), { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${c.key}` }, body: JSON.stringify(service.body(job)) }, WAIT)

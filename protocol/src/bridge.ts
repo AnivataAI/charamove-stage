@@ -80,7 +80,7 @@ export type DesktopApi = DesktopInfo & {
   obs?: {
     get(): Promise<ObsState>; connect(address: string, password: string | null): Promise<ObsState>; disconnect(): Promise<ObsState>; forget(): Promise<ObsState>
     setUp(): Promise<ObsSetup>
-    scene(name: string): Promise<boolean>
+    scene(name: string, seen?: number): Promise<boolean>
     stream(on: boolean): Promise<boolean>
     onState(callback: (state: ObsState) => void): () => void
   }
