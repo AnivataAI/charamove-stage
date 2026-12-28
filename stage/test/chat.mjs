@@ -10,6 +10,9 @@ const root = fileURLToPath(new URL('..', import.meta.url)), artifacts = await mk
 let server, browser, page
 const errors = [], calls = []
 let slow = false, pendingCalls = 0, reactionCase = false
+// slow answers are held until the test lets them go: no fixed delay is long enough on a slow machine
+const held = [], letGo = () => held.splice(0).forEach((go) => go())
+const asked = async () => { for (let n = 0; !held.length && n < 60; n++) await page.waitForTimeout(50); assert.ok(held.length, 'the model was asked') }
 function wav() {
   const rate = 24000, samples = reactionCase ? 48000 : 2400, buffer = Buffer.alloc(44 + samples * 2)
   buffer.write('RIFF'); buffer.writeUInt32LE(buffer.length - 8, 4); buffer.write('WAVEfmt ', 8); buffer.writeUInt32LE(16, 16)
@@ -29,7 +32,7 @@ try {
       calls.push({ body, payload }); pendingCalls++
       if (payload.actions) { await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ name: 'choose', data: { slot: 1 } }) } }] } }).catch(() => {}); pendingCalls--; return }
       const delayed = slow
-      if (delayed) await new Promise((resolve) => setTimeout(resolve, 1500))
+      if (delayed) await new Promise((resolve) => { held.push(resolve) })
       const text = reactionCase === 'silent' ? '' : reactionCase ? 'That helped!     Thank you, Kai!' : delayed ? '这条旧回答不能播放。' : '我接着刚才的具体内容说。还有一个问题值得继续聊。'
       await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ text, listeners: reactionCase ? [{ who: 'Kai', at: 0.8, feeling: 'curious', action: 'tilt' }] : [], emotion: 'happy', action: 'nod', cues: [{ at: 0, feeling: 'curious' }, { at: .7, feeling: 'happy' }], summary: '开头约定：用户的暗号是橘子；讨论还没有结束。' }) } }] } }).catch(() => {})
       pendingCalls--; return
@@ -77,11 +80,11 @@ try {
   slow = true
   await page.evaluate(() => window.__stage.talk.say('旧问题'))
   await page.waitForFunction(() => !!window.__stage.conversation().thinking)
-  await page.waitForTimeout(120)
+  await asked()
   slow = false
   await page.evaluate(() => window.__stage.talk.say('改问新的问题'))
   await page.waitForFunction(() => window.__stage.conversation().waitingInput && window.__stage.conversation().lines.some((line) => line.text === '改问新的问题'))
-  await page.waitForTimeout(1700)
+  letGo(); await page.waitForTimeout(1700)
   assert.ok(calls.length >= beforeCalls + 2)
   assert.equal(await page.evaluate(() => window.__stage.conversation().lines.some((line) => line.text.includes('旧回答'))), false, 'a cancelled model response never becomes spoken history')
   await page.evaluate(() => window.__stage.talk.stop())
@@ -110,11 +113,11 @@ try {
   const budgetStart = calls.length
   await page.evaluate(() => window.__stage.talk.say('限额内的旧问题'))
   await page.waitForFunction(() => !!window.__stage.conversation().thinking)
-  await page.waitForTimeout(100)
+  await asked()
   slow = false
   await page.evaluate(async () => { const character = [...window.__stage.actors.values()][0].item.id; await window.__stage.talk.decideExternalAction({ character, source: 'Game fixture', query: 'Choose', actions: [{ name: 'choose', description: 'Choose a slot' }], priority: 'critical', silent: true }, new AbortController().signal) })
   await page.waitForFunction(() => !window.__stage.conversation().running)
-  await page.waitForTimeout(1600)
+  letGo(); await page.waitForTimeout(1600)
   assert.equal(calls.length - budgetStart, 2, 'a priority game decision consumes the last generation without restarting a third response')
   assert.match(await page.evaluate(() => window.__stage.conversation().ended), /生成次数上限/)
   await page.evaluate(() => window.__stage.store.setTalk({ chatGenerations: 100 }))
