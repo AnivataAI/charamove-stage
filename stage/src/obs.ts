@@ -19,9 +19,9 @@ export function readPairs(text: string | null): Pairs {
 /** the Stage scene OBS's one brings: none when the one shown goes with it already */
 export const stageFor = (pairs: Pairs, obsScene: string, shown: string, scenes: readonly string[]) =>
   pairs[shown] === obsScene ? null : scenes.find((id) => pairs[id] === obsScene) ?? null
-/** the OBS scene Stage's one brings: none when it is on already, or isn't in OBS now */
-export const obsFor = (pairs: Pairs, shown: string, obs: Pick<ObsState, 'status' | 'scene' | 'scenes'>) =>
-  obs.status === 'on' && pairs[shown] && pairs[shown] !== obs.scene && obs.scenes.includes(pairs[shown]) ? pairs[shown] : null
+/** the OBS scene Stage's one brings: none when it isn't in OBS now. Whether it is on already, or on its way, the app knows */
+export const obsFor = (pairs: Pairs, shown: string, obs: Pick<ObsState, 'status' | 'scenes'>) =>
+  obs.status === 'on' && pairs[shown] && obs.scenes.includes(pairs[shown]) ? pairs[shown] : null
 
 type State = { obs: ObsState | null; pairs: Pairs }
 let state: State = { obs: null, pairs: {} }
@@ -34,6 +34,12 @@ export function pair(stageScene: string, obsScene: string) {
   try { localStorage.setItem(PAIRS, JSON.stringify(pairs)) } catch { /* for this session */ }
   set({ pairs })
 }
+/** OBS to this scene of its own, asked for here; the one of Stage's that goes with it is shown too */
+export function goInObs(name: string) {
+  const id = stageFor(state.pairs, name, store.get().id, store.project().scenes.map((s) => s.id))
+  if (id && store.switchScene(id)) return
+  void bridge()?.scene(name, state.obs?.picked).catch(() => false)
+}
 /** what a call answered with, unless the app has told something newer meanwhile */
 export const heard = (obs: ObsState) => { if (JSON.stringify(obs) !== JSON.stringify(state.obs)) set({ obs }) }
 
@@ -42,28 +48,28 @@ export function watchObs() {
   const app = bridge()
   if (!app) return () => {}
   try { state = { ...state, pairs: readPairs(localStorage.getItem(PAIRS)) } } catch { /* none kept */ }
-  // asked: the scene OBS was told to go to and hasn't said it is on yet: that one is no choice made in OBS
-  let shown = store.get().id, told = false, asked = ''
+  let shown = store.get().id, told = false, following = false
   const offState = app.onState((obs) => {
     told = true
     const before = state.obs
     set({ obs })
-    // a switch made in OBS, already on air: here it is a plain cut, never behind a curtain; as it connects, each stays
-    // where it is (the app tells that it is connected first, with no scene yet, then the one OBS is on)
-    if (obs.status !== 'on') asked = ''
-    if (before?.status !== 'on' || !before.scene || obs.status !== 'on' || obs.scene === before.scene) return
+    // picked in OBS, and already on air: here it is a plain cut, never behind a curtain; as it connects, each stays where it
+    // is (the app tells that it is connected first, with no scene yet, then the one OBS is on)
+    if (before?.status !== 'on' || !before.scene || obs.status !== 'on' || obs.picked === before.picked) return
     // the last word, whether it has a scene here or not: one still behind a curtain is not gone to any more
-    if (obs.scene === asked) asked = ''; else stayHere()
+    stayHere()
     const id = stageFor(state.pairs, obs.scene, store.get().id, store.project().scenes.map((s) => s.id))
-    if (id) store.switchScene(id)
+    if (!id) return
+    following = true
+    try { store.switchScene(id) } finally { following = false }
   })
   const offScene = store.subscribe(() => {
     const id = store.get().id
     if (id === shown) return
     shown = id
-    const name = state.obs && obsFor(state.pairs, id, state.obs)
-    // turned down, it answers false
-    if (name) { asked = name; void app.scene(name).catch(() => false).then((done) => { if (!done && asked === name) asked = '' }) }
+    if (following || state.obs?.status !== 'on') return
+    // the app has OBS go there once the switch under way, if there is one, is over. One with none in OBS is told too ('')
+    void app.scene(obsFor(state.pairs, id, state.obs) ?? '', state.obs.picked).catch(() => false)
   })
   app.get().then((obs) => { if (!told) set({ obs }) }, () => {})
   return () => { offState(); offScene() }

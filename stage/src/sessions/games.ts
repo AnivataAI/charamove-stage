@@ -12,7 +12,7 @@ import type { Desktop } from '../desktopBridge'
 import type { ConvState } from './state'
 import { counted, spent } from './budget'
 import { holds } from './holds'
-import { current, type Run } from './run'
+import { current, isBound, type Run } from './run'
 import { sleep, type Wake } from './wake'
 
 export interface GameEnv {
@@ -44,8 +44,8 @@ export const gameName = (game: AiriGameConfig['game']) => game === 'minecraft' ?
 export async function decideAction(env: GameEnv, request: ExternalActionRequest, incoming: AbortSignal): Promise<ExternalActionDecision | null> {
   const run = current(), state = env.state()
   if (!run || !state.running || state.scope !== 'public' || state.paused) throw new Error(tr('请先开启公开的游戏互动会话'))
-  const airi = run.airi
-  if (airi && (!state.sessionId || request.character !== airi.actorId)) throw new Error(tr('参与角色已改变，请重新开始会话'))
+  const { bound, airi } = run
+  if (bound && (!state.sessionId || !isBound(bound, request.character))) throw new Error(tr('参与角色已改变，请重新开始会话'))
   const actor = env.actor(request.character)
   if (!actor || actor.lines !== 'ai' || actor.remote) throw new Error(tr('先选择一个 AI 角色'))
   const signal = AbortSignal.any([run.signal, incoming, AbortSignal.timeout(45000)])

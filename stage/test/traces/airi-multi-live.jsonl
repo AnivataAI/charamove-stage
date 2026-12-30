@@ -1,0 +1,23 @@
+{"scenario":"airi-multi-live","about":"Desktop, two AI hosts on AIRI: AI 直播 answers two viewers in alternating turns with public memories only, stopping at generation limit (2)"}
+{"t":"record","scope":"private","earlier":0}
+{"t":"start","mode":"live","scope":"public","engine":"airi"}
+{"t":"record","scope":"public","earlier":0}
+{"t":"line","from":"viewer","name":"弹幕 · Aki","text":"两位主播晚上好","scope":"public"}
+{"t":"save","scope":"public","lines":1}
+{"t":"model","engine":"airi","speaker":"Nana","scope":"public","memories":["Nana public: Nana公开爱好是画猫"],"input":"Viewer Aki: 两位主播晚上好"}
+{"t":"voice","via":"api","text":"Nana的第1句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Nana","text":"Nana的第1句。","scope":"public"}
+{"t":"save","scope":"public","lines":2}
+{"t":"line","from":"ai","name":"Nana","text":"我接着说下去。","scope":"public"}
+{"t":"save","scope":"public","lines":3}
+{"t":"line","from":"viewer","name":"弹幕 · Mio","text":"今天玩什么游戏","scope":"public"}
+{"t":"save","scope":"public","lines":4}
+{"t":"model","engine":"airi","speaker":"Kai","scope":"public","memories":["Kai public: Kai公开爱好是复古游戏"],"input":"Viewer Mio: 今天玩什么游戏"}
+{"t":"voice","via":"api","text":"Kai的第1句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Kai","text":"Kai的第1句。","scope":"public"}
+{"t":"save","scope":"public","lines":5}
+{"t":"line","from":"ai","name":"Kai","text":"我接着说下去。","scope":"public"}
+{"t":"save","scope":"public","lines":6}
+{"t":"end","mode":"live","scope":"public","turns":2,"generations":2,"ended":"已达到本次生成次数上限"}

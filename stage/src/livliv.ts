@@ -256,7 +256,7 @@ export async function voiceLine(mid: string | null, text: string, emotion: Emoti
   if (!said?.audio) throw new Error(tr("这句没有配出声音"))
   const a = await desktopFetch(said.audio, { signal }).catch((error: unknown) => { throw unreachable(error, SITE.name, signal) })
   if (!a.ok) throw new Error(tr("这句没有配出声音"))
-  const blob = await a.blob()
+  const blob = await a.blob().catch((error: unknown) => { throw unreachable(error, SITE.name, signal) })
   return { blob, seconds: await length(blob), expression: said.expression ?? null }
 }
 

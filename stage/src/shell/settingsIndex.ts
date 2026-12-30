@@ -9,6 +9,8 @@ export type SettingsEntry = {
   section?: SettingsSectionId
   desktop?: 'shell' | 'hotkeys'
   points?: boolean
+  /** false: livliv.ai/stage has none */
+  site?: false
 }
 
 /** what the settings search finds: each setting by the words people look for it with, and the tab it is on */
@@ -20,6 +22,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { label: '实时通话', words: '实时 通话 realtime 语音通话', tab: 'ai', section: 'realtime' },
   { label: '界面语言', words: '语言 language 中文 english 日本語', tab: 'general' },
   { label: '画面质量', words: '画质 质量 quality', tab: 'general' },
+  { label: '标出「AI 主播」', words: 'ai 标识 标注 label', tab: 'general', site: false },
   { label: '手机与网络追踪', words: '手机 vmc 面捕 追踪 iphone tracking', tab: 'general', desktop: 'shell' },
   { label: '控制接口', words: 'api 接口 控制 streamdeck', tab: 'general', desktop: 'shell' },
   { label: 'Neuro 游戏', words: 'neuro 游戏 game', tab: 'general', desktop: 'shell' },
@@ -29,11 +32,12 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
 ]
 
 /** entries usable on this host: hides desktop-only stubs on the web */
-export function settingsIndexFor(f: Pick<Features, 'shell' | 'globalHotkeys' | 'points'>): SettingsEntry[] {
+export function settingsIndexFor(f: Pick<Features, 'shell' | 'globalHotkeys' | 'points'> & Partial<Pick<Features, 'host'>>): SettingsEntry[] {
   return SETTINGS_INDEX.filter((entry) => {
     if (entry.desktop === 'shell' && !f.shell) return false
     if (entry.desktop === 'hotkeys' && !f.globalHotkeys) return false
     if (entry.points && !f.points) return false
+    if (entry.site === false && f.host === 'site') return false
     return true
   })
 }

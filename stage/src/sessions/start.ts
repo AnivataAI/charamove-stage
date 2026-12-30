@@ -14,7 +14,7 @@ import { airiGameError, airiGameText } from '../airiEngine'
 import type { MemoryScope } from '../memory'
 import type { ExternalEvent } from '../externalEvents'
 import type { AiriGameConnection } from '../../../protocol/src/airiGame'
-import { bindAiri, preferredAiriForChat } from './airiBinding'
+import { bindAiri, preferredAiriForChat, preferredAiriForDuet } from './airiBinding'
 import { chatLimits, type LiveOptions } from './budget'
 import { clock } from './clock'
 import { castKey, profiles, voices } from './context'
@@ -25,7 +25,7 @@ import { chatPolicy } from './policies/chat'
 import { duetPolicy, oncePolicy } from './policies/duet'
 import { livePolicy } from './policies/live'
 import { openHistory, openRecord, sessionScope } from './record'
-import { current, finish, Run } from './run'
+import { current, finish, isBound, Run } from './run'
 import { pick } from './speakers'
 import { handOver, runSession } from './runner'
 import { conversation, set } from './state'
@@ -51,13 +51,18 @@ function takeOver(kind: Run['kind'], airi: ModelConfig | null = null) {
 
 /** starts the characters talking (once: a line of yours answered once) */
 export function startDuet(once: boolean) {
-  const run = takeOver('conversation')
+  const config = loadBrainConfig()
+  const preferred = preferredAiriForDuet(config)
+  const run = takeOver('conversation', preferred?.model)
   run.single = once; run.boundProfiles = castKey()
+  const offAiriCast = preferred ? bindAiri(run, preferred.model, preferred.cast) : undefined
+  const unbind = () => { offAiriCast?.() }
   // A public conversation consumes viewer inputs and opens only the public history.
   const audience = viewersWaiting()
   const scope: MemoryScope = audience ? 'public' : sessionScope()
-  const switchScope = scope !== conversation().scope && loadBrainConfig().kind !== 'demo'
+  const switchScope = scope !== conversation().scope && config.kind !== 'demo'
   set({ running: true, mode: 'conversation', waitingAudience: false, until: 0, ended: '', paused: false, error: '',
+    engine: preferred ? 'airi' : undefined, game: undefined,
     ...(switchScope ? { scope, sessionId: '', lines: [], speaking: null } : {}),
   }, !switchScope)
   const open = async (signal: AbortSignal) => {
@@ -67,7 +72,7 @@ export function startDuet(once: boolean) {
     const loading = () => participants(store.get()).some((x) => x.lines === 'ai' && !['ready', 'error'].includes(actors.get(x.id)?.status ?? ''))
     for (let i = 0; i < 60 && loading(); i++) await sleep(250, signal)
   }
-  return runSession(once ? oncePolicy(stageEnv, open) : duetPolicy(run, stageEnv, open), run, stageEnv)
+  return runSession(once ? oncePolicy(stageEnv, open, unbind) : duetPolicy(run, stageEnv, open, unbind), run, stageEnv)
 }
 
 /** starts a chat (scope as chosen, unless an output is on; a character to answer; your first line to answer). It
@@ -77,7 +82,7 @@ export async function startChat(chosen: MemoryScope = conversation().chatScope, 
   if (conversation().running) {
     const state = conversation(), bound = current()?.bound
     if ((state.mode === 'chat' || (state.mode === 'live' && bound)) && state.scope === scope
-      && (!bound || (state.sessionId && (!target || bound.actorId === target)))) return
+      && (!bound || (state.sessionId && (!target || isBound(bound, target))))) return
     throw new Error(tr('请先停止当前会话'))
   }
   const config = loadBrainConfig()
@@ -90,7 +95,7 @@ export async function startChat(chosen: MemoryScope = conversation().chatScope, 
   const run = takeOver('chat', preferred?.model)
   run.single = true; pick(target ?? null); run.boundProfiles = castKey()
   inbox.drop(EVENTS); holds.dialogue.clear()
-  const offAiriCast = preferred ? bindAiri(run, preferred.model, preferred.actor) : undefined
+  const offAiriCast = preferred ? bindAiri(run, preferred.model, preferred.cast, { actorId: preferred.actor.id }) : undefined
   const unbind = () => { offAiriCast?.() }
   const limits = chatLimits(store.get().talk), until = clock.now() + limits.minutes * 60000
   set({ running: true, mode: 'chat', scope, sessionId: '', lines: [], speaking: null, waitingInput: false, paused: false, thinking: null, waitingAudience: false,
@@ -126,7 +131,7 @@ export function startLive(options: LiveOptions, event: (event: ExternalEvent) =>
   // the start asked for AIRI: the one rule (brains/select.ts), a game or a window asking for it whatever the switch says
   const choice = options.airi ? chooseEngine(config, cast, { kind: 'live', needsAiri: true, textOnly: options.textOnly }, features) : null
   if (choice && !airiFits(choice)) {
-    set({ error: tr('内置 AIRI 需要一个本地 AI 角色和流式模型接口') }); return
+    set({ error: tr('内置 AIRI 需要本地 AI 角色和流式模型接口') }); return
   }
   const gameHost = desktop?.airiGame, gameConfig = options.airi?.game
   if (gameConfig && !gameHost) { set({ error: tr('当前桌面版本不支持 AIRI 游戏') }); return }
@@ -137,7 +142,7 @@ export function startLive(options: LiveOptions, event: (event: ExternalEvent) =>
   inbox.clearViewers(); inbox.drop(YOURS); inbox.drop(EVENTS); holds.dialogue.clear()
   run.liveOptions = options
   run.boundProfiles = castKey()
-  const offAiriCast = airiModel ? bindAiri(run, airiModel, cast[0], options.airi?.windowId) : undefined
+  const offAiriCast = airiModel ? bindAiri(run, airiModel, cast, options.airi) : undefined
   const engine = run.airi
   const until = clock.now() + options.minutes * 60_000
   set({ running: true, mode: 'live', paused: false, waitingAudience: true, turns: 0, generations: 0, generationLimit: options.maxGenerations, until, retryAt: 0, ended: '', error: '',

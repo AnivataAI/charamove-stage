@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { OBS_ADDRESS, readObsAddress, type ObsSetup, type ObsStream } from '../../protocol/src/obs'
 import { tr } from './i18n'
 import { openOutput, outputClear, outputOpen } from './link'
-import { bridge, heard, pair, useObs } from './obs'
+import { bridge, goInObs, heard, pair, useObs } from './obs'
 import { useScene } from './scene'
 
 const clock = (ms: number) => { const s = Math.floor(ms / 1000), two = (n: number) => String(n).padStart(2, '0'); return `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` }
@@ -39,7 +39,7 @@ export function ObsLink() {
     const trying = obs.status === 'connecting' || obs.status === 'waiting'
     return <section className="obs-link">
       <h4>{tr('自动设置 OBS')}</h4>
-      {trying ? <div className="row"><p className="hint" role="status">{obs.status === 'waiting' ? tr('等待 OBS：请打开 OBS，并开启它的 WebSocket 服务器') : tr('正在连接…')}</p><button className="link" onClick={() => void app.disconnect().then(heard)}>{tr('取消')}</button></div> : <>
+      {trying ? <div className="row"><p className="hint" role="status">{obs.lost ? tr('连接中断，正在重连') : obs.status === 'waiting' ? tr('等待 OBS：请打开 OBS，并开启它的 WebSocket 服务器') : tr('正在连接…')}</p><button className="link" onClick={() => void app.disconnect().then(heard)}>{tr('取消')}</button></div> : <>
         {obs.status === 'password' && <p className="hint error" role="status">{tr('密码不对，请重新填写')}</p>}
         {obs.status === 'refused' && <p className="hint error" role="status">{tr('这个 OBS 太旧，请更新到 28 或以上')}</p>}
         <p className="hint">{tr('在 OBS 打开「工具 → WebSocket 服务器设置」，勾选开启，再点「显示连接信息」复制密码')}</p>
@@ -48,7 +48,7 @@ export function ObsLink() {
           <button type="submit">{tr('连接')}</button>
         </form>
         <details className="obs-address"><summary>{tr('端口改过，或 OBS 在别的电脑上')}</summary>
-          <label className="field"><span>{tr('地址')}</span><input value={address ?? obs.address} placeholder={OBS_ADDRESS} onChange={(e) => setAddress(e.target.value)} /></label>
+          <label className="field"><span>{tr('地址')}</span><input value={address ?? obs.address} placeholder={OBS_ADDRESS} aria-invalid={bad} onChange={(e) => { setAddress(e.target.value); setBad(false) }} onBlur={(e) => setBad(!readObsAddress(e.target.value))} /></label>
           {obs.password && <button className="link" onClick={() => void app.forget().then(heard)}>{tr('忘掉保存的密码')}</button>}
         </details>
         {bad && <p className="hint error" role="status">{tr('地址不对，例如 {0}', OBS_ADDRESS)}</p>}
@@ -58,7 +58,7 @@ export function ObsLink() {
   return <section className="obs-link">
     <div className="row"><h4>{tr('已连接 OBS {0}', obs.version)}</h4><button className="link" onClick={() => void app.disconnect().then(heard)}>{tr('断开')}</button></div>
     <div className="row"><button className={obs.own ? '' : 'primary'} disabled={busy} onClick={() => void setUp()}>{busy ? tr('正在设置…') : obs.own ? tr('重新设置场景') : tr('一键设置场景')}</button>
-      {obs.own && obs.own !== obs.scene && <button onClick={() => void app.scene(obs.own!)}>{tr('切到「{0}」', obs.own)}</button>}</div>
+      {obs.own && obs.own !== obs.scene && <button onClick={() => goInObs(obs.own!)}>{tr('切到「{0}」', obs.own)}</button>}</div>
     {done && <p className={'hint ' + (done.ok ? done.sound === 'manual' ? 'warn' : 'ok' : 'error')} role="status">{done.ok ? `${tr('OBS 里有了场景「{0}」', done.scene)}。${SOUND[done.sound]()}` : REFUSED[done.why]()}</p>}
     {!done && !obs.own && <p className="hint">{tr('会在 OBS 里新建一个场景，放进输出窗口和角色声音。你原来的场景不会改动')}</p>}
     <Pairs scenes={obs.scenes} />

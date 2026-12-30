@@ -37,4 +37,9 @@ test('lines before that would start with a tool\'s answer cut from its call star
   const calls: CallMessage[] = [{ role: 'system', content: 'S' }, { role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'tool', content: 'r' }, { role: 'assistant', content: 'c' }, { role: 'user', content: 'now' }]
   assert.deepEqual(trimCall(calls, 1).map(text), ['S', 'c', 'now'])
   assert.deepEqual(trimCall([{ role: 'system', content: 'S' }, { role: 'user', content: 'now' }], 2).map(text), ['S', 'now'])
+  const castContext: CallMessage[] = [
+    { role: 'system', content: system },
+    { role: 'user', content: 'Kai: 周末去哪？\n[Context]\n- show-topic: 周末\n- stage-cast: Kai, Sena\n- turn-cue: cut-in\n- history-summary: 前文' },
+  ]
+  assert.equal(text(trimCall(castContext, 2)[1]), 'Kai: 周末去哪？\n[Context]\n- show-topic: 周末\n- stage-cast: Kai, Sena')
 })

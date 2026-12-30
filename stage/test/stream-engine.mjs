@@ -43,7 +43,7 @@ try {
 
   await page.evaluate(async (id) => {
     const { Run } = await import('/src/sessions/run.ts'), { handOver, runSession } = await import('/src/sessions/runner.ts'), { stageEnv } = await import('/src/sessions/env.ts')
-    const { bindActor } = await import('/src/sessions/airiBinding.ts'), { castKey } = await import('/src/sessions/context.ts'), { openRecord } = await import('/src/sessions/record.ts')
+    const { bindActors } = await import('/src/sessions/airiBinding.ts'), { castKey } = await import('/src/sessions/context.ts'), { openRecord } = await import('/src/sessions/record.ts')
     const { chatPolicy } = await import('/src/sessions/policies/chat.ts'), { set } = await import('/src/sessions/state.ts')
     const turns = window.turns = []
     const engine = {
@@ -61,7 +61,7 @@ try {
     const run = new Run('chat'), actor = window.__stage.store.get().items.find((i) => i.id === id)
     run.single = true; run.boundProfiles = castKey()
     handOver(run, stageEnv, engine)
-    const unbind = bindActor(run, actor, '角色已切换'), until = Date.now() + 600_000
+    const unbind = bindActors(run, [actor], '角色已切换'), until = Date.now() + 600_000
     set({ running: true, mode: 'chat', scope: 'private', sessionId: '', lines: [], generations: 0, generationLimit: 20, turns: 0, until, ended: '', error: '', needModel: false }, false)
     await openRecord(run, 'private', run.signal)
     void runSession(chatPolicy(run, stageEnv, { until, close: unbind }), run, stageEnv)

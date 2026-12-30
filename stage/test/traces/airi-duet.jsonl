@@ -1,0 +1,27 @@
+{"scenario":"airi-duet","about":"Desktop, two AI characters on AIRI: 对谈 in round order (limit 3), each character keeping its own memories (Kai reading a long memory via tool) and hearing the co-star's lines as context"}
+{"t":"record","scope":"private","earlier":0}
+{"t":"start","mode":"conversation","scope":"private","engine":"airi"}
+{"t":"model","engine":"airi","speaker":"Kai","scope":"private","memories":["Kai private: Kai私下的长记忆：他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，"],"input":"Open a lively conversation with Nana about the topic."}
+{"t":"model","engine":"airi","speaker":"Kai","scope":"private","memories":["Kai private: Kai私下的长记忆：他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，"],"read":["Kai private: Kai私下的长记忆：他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，"],"input":"Open a lively conversation with Nana about the topic."}
+{"t":"voice","via":"api","text":"Kai的第1句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Kai","text":"Kai的第1句。","scope":"private"}
+{"t":"save","scope":"private","lines":1}
+{"t":"line","from":"ai","name":"Kai","text":"我接着说下去。","scope":"private"}
+{"t":"save","scope":"private","lines":2}
+{"t":"model","engine":"airi","speaker":"Nana","scope":"private","memories":["Nana private: Nana私下想去海边画日落"],"input":"Kai: Kai的第1句。 我接着说下去。"}
+{"t":"voice","via":"api","text":"Nana的第1句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Nana","text":"Nana的第1句。","scope":"private"}
+{"t":"save","scope":"private","lines":3}
+{"t":"line","from":"ai","name":"Nana","text":"我接着说下去。","scope":"private"}
+{"t":"save","scope":"private","lines":4}
+{"t":"model","engine":"airi","speaker":"Kai","scope":"private","memories":["Kai private: Kai私下的长记忆：他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，"],"input":"Nana: Nana的第1句。 我接着说下去。"}
+{"t":"model","engine":"airi","speaker":"Kai","scope":"private","memories":["Kai private: Kai私下的长记忆：他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，"],"read":["Kai private: Kai私下的长记忆：他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，他周末想在街角咖啡馆通关复古像素游戏，"],"input":"Nana: Nana的第1句。 我接着说下去。"}
+{"t":"voice","via":"api","text":"Kai的第3句。"}
+{"t":"voice","via":"api","text":"我接着说下去。"}
+{"t":"line","from":"ai","name":"Kai","text":"Kai的第3句。","scope":"private"}
+{"t":"save","scope":"private","lines":5}
+{"t":"line","from":"ai","name":"Kai","text":"我接着说下去。","scope":"private"}
+{"t":"save","scope":"private","lines":6}
+{"t":"end","mode":"conversation","scope":"private","turns":3,"generations":0}

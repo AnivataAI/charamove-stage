@@ -1,6 +1,6 @@
 // 一句话生成整套, as a streamer meets it, with a (pretend) text model and image service: the 粉彩 look's scalloped
 // overlays on the stage, one line asked, three backdrops shown and one picked, the rest drawn after it, six scenes
-// added in one undo step, the game one see-through where the game goes; the AI host label on a build that isn't the site's. Pictures the service returns are made
+// added in one undo step, the game one see-through where the game goes; the AI host label, off until turned on in the settings. Pictures the service returns are made
 // in kit-page.mjs, or taken from STAGE_KIT_SAMPLES (room.png, wait.png and six stickers: books, tulips, bow, star, sleep,
 // letter) to see the set as it would look. Screenshots go to STAGE_KIT_SHOTS, or a temporary folder.
 import assert from 'node:assert/strict'
@@ -15,7 +15,12 @@ await mkdir(artifacts, { recursive: true })
 let opened = {}, output
 try {
   const { page, context, drawn, errors } = await openKit((more) => { opened = { ...opened, ...more } })
-  await page.locator('.stage .ai-label', { hasText: 'AI 主播' }).waitFor(); report.label = 'AI 主播'
+  // no 「AI 主播」 on the picture until it is asked for: turned on, it shows, and turned off it is gone
+  assert.equal(await page.locator('.stage .ai-label').count(), 0)
+  await page.locator('.topbar .more-button').click(); await page.locator('.topbar button:has(svg.lucide-settings)').click()
+  const label = page.locator('.general-preferences label.switch', { hasText: '标出「AI 主播」' })
+  await label.click(); await page.locator('.stage .ai-label', { hasText: 'AI 主播' }).waitFor(); await page.screenshot({ path: join(artifacts, 'ai-label.png') }); report.label = 'AI 主播'
+  await label.click(); await page.locator('.stage .ai-label').waitFor({ state: 'detached' }); await label.click(); await page.locator('.settings-head button[data-close]').click()
 
   // the 粉彩 look: every overlay scalloped, the chat in one framed box
   await page.locator('.rail .tool', { hasText: '素材' }).click()
@@ -24,6 +29,7 @@ try {
   assert.ok(await page.evaluate(() => window.__stage.store.get().items.filter((i) => i.kind === 'widget').every((w) => w.look.frame === 'scallop' && w.look.panel === '#fcecf7')))
   const popup = context.waitForEvent('page'); await panel.getByRole('button', { name: '打开输出窗口', exact: true }).click(); output = await popup
   output.on('pageerror', (e) => errors.push('output: ' + e.message)); await output.setViewportSize({ width: 1920, height: 1080 }); await output.waitForFunction(() => document.querySelectorAll('canvas.widget-item').length === 4)
+  await output.locator('.ai-label', { hasText: 'AI 主播' }).waitFor()
   const feed = () => page.evaluate(async () => {
     const { simulate, simulateEvent } = await import('/src/danmaku.ts')
     for (const [u, t] of [['小鱼', '晚上好！'], ['阿柚', '今天唱什么歌呀'], ['路过的猫', '第一次来，好可爱'], ['团子', '羊羊抱枕哪里买的'], ['海盐', '我来啦，刚下班']]) simulate(u, t)

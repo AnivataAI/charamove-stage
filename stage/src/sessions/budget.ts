@@ -20,7 +20,10 @@ export function spend(budget: Budget) {
 
 /** AI 直播's start options: how long, how many generations, a warm-up line after so many quiet seconds (null:
  *  automatic, warmupNow), subtitles only, and AIRI's window or game */
-export type LiveOptions = { minutes: number; maxGenerations: number; warmupSeconds: number | null; textOnly: boolean; airi?: { windowId: string; game?: AiriGameConfig } }
+export type LiveOptions = {
+  minutes: number; maxGenerations: number; warmupSeconds: number | null; textOnly: boolean
+  airi?: { windowId: string; game?: AiriGameConfig; actorId?: string; shareVision?: boolean }
+}
 /** AI 直播's options within bounds: 1–240 minutes (30 when unset), 1–500 generations (100), a warm-up of 30, 60 or 120 s,
  *  none, or automatic (null) */
 export function liveLimits(options: LiveOptions): LiveOptions {
