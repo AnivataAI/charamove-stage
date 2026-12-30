@@ -18,10 +18,14 @@ export type ObsState = {
   /** waiting: OBS isn't there (closed, or its server is off), looked for again by itself; password: it wants one, or
    *  another; refused: it can't be talked to (an OBS whose protocol is another) */
   status: 'off' | 'connecting' | 'waiting' | 'on' | 'password' | 'refused'
+  /** while it is looked for again: OBS went silent with the connection still open (a cable, a network gone), not closed */
+  lost?: true
   version: string
   /** its scenes in its own order, the one on air, and the one Stage made there */
   scenes: string[]
   scene: string
+  /** goes up each time the scene on air was changed in OBS, not by Stage's asking: Stage follows those (stage/src/obs.ts) */
+  picked: number
   own: string | null
   stream: ObsStream
 }
@@ -40,6 +44,9 @@ export function readObsAddress(value: unknown): string | null {
   const text = value.trim().replace(/^wss?:\/\//i, '').replace(/\/$/, '')
   if (!text) return OBS_ADDRESS
   const m = /^(\[[0-9a-f:]+\]|[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)(?::(\d{1,5}))?$/i.exec(text), port = m?.[2] ? +m[2] : 4455
+  // digits and dots alone are an IP address, and there is no 192.168.1.300
+  const digits = m && /^[\d.]+$/.test(m[1]), parts = m?.[1].split('.') ?? []
+  if (digits && (parts.length !== 4 || parts.some((n) => !n || +n > 255))) return null
   return m && port > 0 && port < 65536 ? `${m[1].toLowerCase()}:${port}` : null
 }
 export const onThisComputer = (address: string) => /^(127\.\d+\.\d+\.\d+|localhost|\[::1\]):\d+$/.test(address)

@@ -21,6 +21,7 @@ import { geometryBounds, imageGeometry, localPoint, moveImage, turn } from './at
 import { copiesPictures, showPicture } from './output/pictures'
 import { propSource, useImageGeometry } from './propGeometry'
 import { CONTROLS, controlOf, controlSettings, type Control } from './workflow'
+import { useAiLabel } from './aiLabel'
 import { aiLabel, aiLabelBox, markBox, showsAI, TEXT_EDGE, textFont } from './paint'
 import { ThrowLayer } from './ThrowLayer'
 import { WidgetView } from './WidgetView'
@@ -49,6 +50,7 @@ export function Stage({ insets, empty, onMenu, zoom, setZoom, mark = false, bar 
   insets: Insets; bar?: number; empty: ReactNode; onMenu: (m: MenuAt) => void; zoom: Zoom; setZoom: (z: Zoom) => void; mark?: boolean
 }) {
   const { scene, selected, mode } = useScene()
+  useAiLabel()
   const box = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState({ W: 1200, H: 800 })
   const [guides, setGuides] = useState<Guide[]>([])

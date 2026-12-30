@@ -36,12 +36,15 @@ export async function inspectPicture(blob: Blob) {
     return size
   } finally { URL.revokeObjectURL(url) }
 }
+/** a picture's name in the store, by what is in it: the same one kept again takes no more room (a set put on the stage
+ *  twice). A page served without https has no digest: a new name each time */
+const nameOf = async (blob: Blob) => crypto.subtle ? 'p' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('') : uid()
 /** paid: one that was paid for is shown from memory when this browser can't keep it (unsaved), not lost */
 export async function pictureFile(file: File, paid = false) {
-  const size = await inspectPicture(file), asset = { key: uid(), name: file.name, blob: file }
+  const size = await inspectPicture(file), asset = { key: await nameOf(file), name: file.name, blob: file }
   let unsaved = false
   try { await putAsset(asset) } catch (error) { if (!paid) throw error; console.warn('A picture not kept in this browser', error); unsaved = true }
-  return { key: asset.key, url: cacheAsset(asset), ...size, unsaved }
+  return { key: asset.key, url: await urls.get(asset.key)?.catch(() => null) ?? cacheAsset(asset), ...size, unsaved }
 }
 export function usePicture(key?: string, fallback = '') {
   const [state, set] = useState({ key: '', url: '', error: '' })

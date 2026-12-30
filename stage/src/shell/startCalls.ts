@@ -41,10 +41,15 @@ export function startCalls(input: StartInput): StartCalls {
   if (plan.session === 'conversation') return { record, call: record ? null : { kind: 'conversation' }, handsFree: false }
   if (plan.session === 'chat') return { record, call: { kind: 'chat', firstLine: input.firstLine.trim() }, handsFree: plan.handsFree }
   // 直播间: AIRI when the rule picks it (brains/select.ts), which a game or a game window asks for
-  const { needsAiri, game, windowId, portsReady } = liveGame(input.live)
+  const { needsAiri, game, windowId, actorId, shareVision, portsReady } = liveGame(input.live)
   const engine = chooseEngine(input.brain, input.ai, { kind: 'live', textOnly, needsAiri }, input.features)
   if (needsAiri && engine.engine !== 'airi') return { blocked: '游戏需要内置 AIRI：{0}', args: [engineReason(engine, input.ai.length)] }
   if (!portsReady) return { blocked: '两个端口应连接同一个运行 Autorio 的存档。' }
-  const options: LiveOptions = { minutes: input.live.minutes, maxGenerations: input.live.maxGenerations, warmupSeconds: input.live.warmupSeconds, textOnly, ...(engine.engine === 'airi' ? { airi: { windowId, game } } : {}) }
+  const validActor = actorId && input.ai.some((c) => c.id === actorId) ? actorId : undefined
+  const withSharedVision = !!(shareVision && input.ai.length > 1 && (windowId || (game?.game === 'minecraft' && game.vision)))
+  const airi = engine.engine === 'airi'
+    ? { windowId, ...(game ? { game } : {}), ...(validActor ? { actorId: validActor } : {}), ...(withSharedVision ? { shareVision: true } : {}) }
+    : undefined
+  const options: LiveOptions = { minutes: input.live.minutes, maxGenerations: input.live.maxGenerations, warmupSeconds: input.live.warmupSeconds, textOnly, ...(airi ? { airi } : {}) }
   return { record, call: { kind: 'live', options }, handsFree: plan.handsFree }
 }

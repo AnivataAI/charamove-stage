@@ -46,6 +46,10 @@ try {
     out['airi-public-auto'] = identity(nana, 'auto', 'public')
     out['airi-bare-card-english'] = identity(card('Mio'), 'en', 'public')
     out['airi-japanese'] = identity(kai, 'ja', 'private')
+    out['airi-multi-host-chinese'] = identity(nana, 'zh', 'public', {
+      others: [kai, sena], humans: ['我'], layout: ['Kai', 'Nana', 'Sena'], role: 'host',
+      depth: 'casual', cutIn: true, gameLead: 'Kai', seesScreen: false,
+    })
     // what each model call carries besides the persona: Stage's own brain's input (memories as text, at most 300 each,
     // first; the summary; the conversation; the viewer), and AIRI's whole system prompt (its identity, the memory index
     // by short id, and the tool's use when a memory is longer than the index holds). Memories: the most recent first

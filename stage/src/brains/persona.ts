@@ -92,6 +92,60 @@ export function airiIdentity(p: PersonaSpec) {
   ].filter(Boolean).join('\n')
 }
 
+export type AiriStageCast = {
+  others: readonly Pick<CharacterItem, 'id' | 'name' | 'cardName' | 'persona' | 'tagline' | 'stance'>[]
+  humans: readonly string[]
+  layout: readonly string[]
+  role: 'host' | 'guest' | null
+  depth?: Talk['depth']
+  length?: CharacterItem['length']
+  cutIn?: boolean
+  gameLead?: string
+  seesScreen?: boolean
+}
+
+/** Multi-character stage awareness and chemistry rules appended to AIRI's identity only when sharing the stage with
+ *  another AI character (a single character's identity stays byte-for-byte unchanged, whoever talks with it). */
+export function airiCastPrompt(me: Pick<CharacterItem, 'id' | 'name' | 'tagline' | 'length'>, cast?: AiriStageCast): string {
+  if (!cast?.others.length) return ''
+  const coStars = [
+    ...cast.others.map((other) => {
+      const brief = named(other, (other.tagline ?? other.persona.slice(0, 80)).replace(/\s+/g, ' ').trim())
+      const stance = other.stance ? named(other, other.stance.replace(/\s+/g, ' ').trim().slice(0, 50)) : ''
+      const detail = [brief, stance].filter(Boolean).join(' · ')
+      return JSON.stringify(other.name) + (detail ? `: ${detail}` : '')
+    }),
+    ...cast.humans.map((human) => `${JSON.stringify(human)} (human performer)`),
+  ]
+  const lengthChars = ({ short: 40, normal: 60, long: 100 } as const)[cast.length ?? me.length] ?? 60
+  const targetChars = lengthChars * (cast.depth === 'discussion' ? 2.5 : 1)
+  return [
+    `Co-stars sharing the stage: ${coStars.join('; ')}.`,
+    cast.layout.length > 1 ? `Stage positions from left to right: ${cast.layout.join(', ')} (you are ${JSON.stringify(me.name)}).` : '',
+    me.tagline ? 'In your card, "对方" refers to the co-stars sharing this stage.' : '',
+    cast.role === 'host' ? 'You are the host: steer the topic, react crisply, and pass the turn to a specific guest by name ("to").' : '',
+    cast.role === 'guest' ? 'You are a guest: answer the host directly and bounce off the other co-stars.' : '',
+    cast.cutIn ? 'You cut in before the previous speaker finished: start with a short natural interjection, then make your point.' : '',
+    cast.gameLead && cast.seesScreen === false ? `${JSON.stringify(cast.gameLead)} is operating the game screen; react to their play and commentary without pretending to see unshown pixels.` : '',
+    `Pacing: keep this turn concise (around ${Math.round(targetChars)} CJK characters or ${Math.round(targetChars * 0.7)} English words). Speak only as ${JSON.stringify(me.name)}; never write lines for co-stars or prefix your own reply with "${me.name}:".`,
+    cast.depth === 'discussion'
+      ? 'Chemistry: engage concrete points and disagreements with reasons, counterexamples, or sharp follow-ups; avoid generic agreement.'
+      : 'Chemistry: hook directly into the specific detail, joke, or weak spot in what was just said—tease, playfully disagree, one-up, or build on it from your own personality. End on a vivid statement or hook most of the time rather than asking "what about you?" every turn.',
+    'Multi-character <|ACT {...}|>: emotions also include curious, confused, amused, proud, thoughtful. You may include "look" (a co-star\'s name, "camera", or "away"), "to" (a co-star\'s name when handing them the turn), and "listener":{"who":"Name","emotion":"shy","motion":"tilt"} when your line sparks a clear silent reaction from an AI co-star.',
+  ].filter(Boolean).join('\n')
+}
+
+export function airiIdentityWithCast(
+  actor: Pick<CharacterItem, 'id' | 'name' | 'cardName' | 'persona' | 'style' | 'relationship' | 'stance' | 'examples' | 'tagline' | 'greeting' | 'length'>,
+  language: Talk['language'],
+  scope: MemoryScope,
+  cast?: AiriStageCast,
+) {
+  const base = airiIdentity(personaOf(actor, language, scope))
+  const stage = airiCastPrompt(actor, cast)
+  return stage ? base + '\n' + stage : base
+}
+
 /** a realtime call: its instructions, with the stage's topic and how deep the talk goes */
 export function realtimeInstructions(p: PersonaSpec, show: { topic: string; depth?: Talk['depth'] }) {
   const language = { auto: '跟随用户当前说话的语言。', zh: '使用中文。', en: 'Speak English.', ja: '日本語で話してください。' }[p.language]

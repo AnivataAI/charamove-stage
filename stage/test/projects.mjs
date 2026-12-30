@@ -42,7 +42,7 @@ try {
     await page.locator('.rail input[type=file]').setInputFiles(picture)
     await page.waitForFunction(() => window.__stage.store.get().items.some((i) => i.kind === 'image' && !!i.asset))
     await page.evaluate(() => window.__stage.store.select(null))
-    await page.locator('.panel input[type=file]').setInputFiles({ ...picture, name: 'background.png' })
+    await page.locator('.panel input[type=file]').setInputFiles({ ...picture, name: 'background.png', buffer: Buffer.concat([picture.buffer, Buffer.from([0])]) })  // another picture: the same one is kept once
     await page.waitForFunction(() => !!window.__stage.store.get().backgroundAsset)
     await page.getByLabel('舞台名字').fill('Opening')
     await page.getByRole('button', { name: '切换镜头' }).click(); await page.getByRole('button', { name: '空白镜头' }).click()

@@ -30,8 +30,8 @@ import { clearCutting, cut, looks, onSpeech } from './sessions/performance'
 import { cancelRestore, openHistory, outputOn, restoring, sessionScope, showPublicRecord } from './sessions/record'
 import { publicSwitch } from './sessions/scope'
 import { watchOutputs } from './sessions/outputs'
-import { clearCurrent, current, order } from './sessions/run'
-import { pick } from './sessions/speakers'
+import { clearCurrent, current, isBound, order } from './sessions/run'
+import { freely, pick } from './sessions/speakers'
 import { dropAhead, interruptTurn } from './sessions/speak'
 import { startChat, startDuet, startLive } from './sessions/start'
 import { turnPublic } from './sessions/runner'
@@ -70,6 +70,9 @@ function goPublic() {
   if (plan !== 'session' || !run) return
   turnPublic(run, stageEnv, (error) => { talk.stop(); set({ error: tr('对话未保存：{0}', error instanceof Error ? error.message : String(error)) }) })
 }
+/** your line (or your voice) stops what is being said at once: in a chat, in an AI 直播 on AIRI, and wherever 你插话时
+ *  says so (cutIn); else the characters talking among themselves finish it first */
+const cutsAtOnce = () => { const { mode } = conversation(); return mode === 'chat' || (mode !== 'conversation' && !!current()?.bound) || !!store.get().talk.cutIn }
 /** the stage for game actions; a game's line is shown as the game's (externalEvent) */
 const games = () => gameEnv((event) => talk.externalEvent(event, 'game'))
 
@@ -116,7 +119,7 @@ export const talk = {
     const run = current()
     if (!run?.realtime) {
       holds.hearing = active
-      if (active) { holds.epoch++; if (options.interrupt || conversation().mode === 'chat' || run?.bound || store.get().talk.cutIn) interruptTurn(run) }
+      if (active) { holds.epoch++; if (options.interrupt || cutsAtOnce()) interruptTurn(run) }
     }
     if (active) actors.forEach((actor) => { if (actor.item.lines === 'ai') actor.setPhase('listening') })
     wake.wake()
@@ -125,7 +128,7 @@ export const talk = {
   externalEvent(event: ExternalEvent, kind: 'external' | 'game' = 'external'): boolean {
     const state = conversation(), bound = current()?.bound, realtime = current()?.realtime
     if (!state.running || state.scope !== 'public' || inbox.hasSeen(event.id)) return false
-    if (bound && (!state.sessionId || (event.character && event.character !== bound.actorId))) return false
+    if (bound && (!state.sessionId || (event.character && !isBound(bound, event.character)))) return false
     if (realtime && !realtime.event(event)) return false
     inbox.seenNow(event.id)
     set({ lines: [...conversation().lines, { id: uid(), who: `external:${event.source}`, name: event.source, text: event.message.slice(0, 4000), emotion: 'neutral', action: 'none', to: null, human: true, audience: true }] })
@@ -137,7 +140,7 @@ export const talk = {
     if (event.started) {
       const state = conversation(), bound = current()?.bound
       if (!state.running || state.scope !== 'public') return
-      if (bound && (!state.sessionId || event.character !== bound.actorId)) return
+      if (bound && (!state.sessionId || (event.character && !isBound(bound, event.character)))) return
       holds.dialogue.add(event.id); interruptTurn(current())
     } else holds.dialogue.delete(event.id)
     current()?.realtime?.pause(conversation().paused || holds.dialogue.size > 0)
@@ -194,11 +197,14 @@ export const talk = {
     const lines = conversation().lines, i = lines.findIndex((l) => l.id === id)
     if (i >= 0) { chatHistory.invalidate(); order.lastTurn = lines[i - 1]?.who ?? null; set({ lines: lines.slice(0, i), error: '' }) }
   },
-  /** the last line said again, differently */
+  /** the last line said again, differently: with several AI characters, all of its speaker's last turn, which AIRI says
+   *  a sentence a line */
   redo() {
     if (conversation().running) return
-    const last = conversation().lines.at(-1)
-    if (last && !last.human) { chatHistory.invalidate(); set({ lines: conversation().lines.slice(0, -1) }) }
+    const lines = conversation().lines, last = lines.at(-1), several = voices().filter((c) => c.lines === 'ai').length > 1
+    let kept = lines.length - 1
+    while (several && kept > 0 && !lines[kept - 1].human && lines[kept - 1].who === last?.who) kept--
+    if (last && !last.human) { chatHistory.invalidate(); set({ lines: lines.slice(0, kept) }) }
     void startDuet(true)
   },
   /** your character's turn passes */
@@ -212,7 +218,11 @@ export const talk = {
     const speaking = conversation().speaking
     if (run?.yourTurn) run.yourTurn.skip()
     else if (speaking) cut(speaking.id, true, run?.lineAhead)
-    else if (conversation().mode === 'chat') { pick(voices().find((character) => character.lines === 'ai')?.id ?? null); wake.wake() }
+    else if (conversation().mode === 'chat') {
+      const ai = voices().filter((character) => character.lines === 'ai')
+      pick((freely(ai.filter((c) => ai.length === 1 || c.id !== order.lastTurn), conversation().lines) ?? ai[0])?.id ?? null)
+      wake.wake()
+    }
     else run?.hurry?.()
   },
   /** this character speaks next (a click on its card): an AI one after the current line, or, idle, at once; one you
@@ -256,7 +266,7 @@ export const talk = {
     wake.wake()
     if (!conversation().running) { void startDuet(true); return }
     if (current()?.bound) holds.epoch++
-    if (conversation().mode === 'chat' || current()?.bound || store.get().talk.cutIn) interruptTurn(current())
+    if (cutsAtOnce()) interruptTurn(current())
   },
 }
 

@@ -18,12 +18,16 @@ export type LiveSetup = {
   rconPort: string
   /** a game window whose frame goes to the model with each answer; '' for none */
   windowId: string
+  /** in a multi-character show: which character operates the game / sees the window ('' = first AI character) */
+  actorId?: string
+  /** in a multi-character show: whether all AI co-hosts also receive window / game screenshots */
+  shareVision?: boolean
 }
 
 const KEY = 'livliv-stage:live-setup'
 const MINUTES = new Set([1, 15, 30, 60, 120])
 const WARMUPS = new Set<0 | 30 | 60 | 120 | null>([0, 30, 60, 120, null])
-const DEFAULTS: LiveSetup = { minutes: 30, maxGenerations: 100, warmupSeconds: null, game: 'window', minecraftVision: false, eventsPort: '8080', rconPort: '24180', windowId: '' }
+const DEFAULTS: LiveSetup = { minutes: 30, maxGenerations: 100, warmupSeconds: null, game: 'window', minecraftVision: false, eventsPort: '8080', rconPort: '24180', windowId: '', actorId: '', shareVision: false }
 
 /** reads persisted limits & warm-up cadence, ignoring invalid values */
 export function readLiveSetup(raw: string | null): Pick<LiveSetup, 'minutes' | 'maxGenerations' | 'warmupSeconds'> {
@@ -63,7 +67,7 @@ export const warmupFor = (s: Pick<LiveSetup, 'warmupSeconds'>, chatSource: boole
 export const chatSourceOn = (status: 'off' | 'connecting' | 'on' | 'error') => status === 'on'
 /** a live session's game and window are chosen for it: once it ends, the next one starts without them (the window may
  *  be gone, and the list is asked again) */
-export function endLive() { if (state.game !== 'window' || state.windowId) liveSetup.set({ game: 'window', windowId: '' }) }
+export function endLive() { if (state.game !== 'window' || state.windowId || state.actorId || state.shareVision) liveSetup.set({ game: 'window', windowId: '', actorId: '', shareVision: false }) }
 export function useLiveSetup() {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }, liveSetup.get)
 }
@@ -75,6 +79,7 @@ export function liveGame(s: LiveSetup) {
     : s.game === 'minecraft' ? { game: s.game, vision: s.minecraftVision } : { game: s.game, eventsPort: Number(s.eventsPort), rconPort: Number(s.rconPort) }
   return {
     needsAiri: s.game !== 'window' || !!s.windowId, game, windowId: s.windowId,
+    actorId: s.actorId || '', shareVision: !!s.shareVision,
     portsReady: s.game !== 'factorio' || (validGamePort(Number(s.eventsPort)) && validGamePort(Number(s.rconPort))),
   }
 }

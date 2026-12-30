@@ -13,7 +13,7 @@ const artifacts = await mkdtemp(join(tmpdir(), 'livliv-stage-browser-'))
 let server, browser, voiceServer
 let interruptedVoice = 0
 const errors = [], calls = [], report = { artifacts }
-let replyMode = 'ok', voiceMode = 'ok', asrSlow = false, asrCalls = 0, asrResponses = 0, releaseAsr
+let replyMode = 'ok', voiceMode = 'ok', asrSlow = false, asrCalls = 0, asrResponses = 0, releaseAsr, releaseReply
 function wav(seconds = .7) {
   const rate = 24000, samples = Math.round(rate * seconds), data = Buffer.alloc(44 + samples * 2)
   data.write('RIFF'); data.writeUInt32LE(data.length - 8, 4); data.write('WAVEfmt ', 8); data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22)
@@ -48,7 +48,7 @@ try {
       if (url.pathname.endsWith('/chat/completions')) {
         const body = route.request().postDataJSON()
         calls.push(body)
-        if (replyMode === 'slow') await new Promise((r) => setTimeout(r, 1500))
+        if (replyMode === 'slow') await new Promise((resolve) => { releaseReply = resolve })
         if (replyMode === 'empty') { await route.fulfill({ json: { choices: [{ message: { content: '' } }] } }).catch(() => {}); return }
         if (replyMode === 'broke') { await route.fulfill({ status: 402, json: { error: { message: 'Insufficient Balance' } } }).catch(() => {}); return }
         await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ text: '收到你的弹幕了，一起聊聊吧。', emotion: 'happy', action: 'nod', to: null, look: '观众' }) } }] } }).catch(() => {})
@@ -135,8 +135,12 @@ try {
   await start.click()
   await viewer('fixture stop in flight')
   await page.waitForFunction(() => !!window.__stage.conversation().thinking)
+  // the reply is held until the press is through: on a slow machine a press can take longer than any fixed delay
+  for (let n = 0; !releaseReply && n < 60; n++) await page.waitForTimeout(50)
+  assert.ok(releaseReply, 'the model was asked')
   const before = (await state()).lines.length
   await press(control('结束'))
+  await page.waitForFunction(() => !window.__stage.conversation().running); releaseReply()
   await page.waitForTimeout(1800); assert.equal((await state()).lines.length, before); assert.equal((await state()).running, false)
   replyMode = 'ok'; voiceMode = 'error'
   await start.click()
@@ -312,4 +316,4 @@ try {
   for (const context of browser?.contexts() ?? []) for (const page of context.pages()) await page.screenshot({ path: join(artifacts, 'failure.png') }).catch(() => {})
   await writeFile(join(artifacts, 'failure.json'), JSON.stringify({ error: String(error), errors, calls: calls.length, report }, null, 2))
   throw error
-} finally { releaseAsr?.(); await browser?.close(); server?.kill('SIGTERM'); voiceServer?.closeAllConnections(); voiceServer?.close() }
+} finally { releaseAsr?.(); releaseReply?.(); await browser?.close(); server?.kill('SIGTERM'); voiceServer?.closeAllConnections(); voiceServer?.close() }

@@ -24,6 +24,8 @@ export function onVoices(f: () => void) {
 
 const cjk = (t: string) => /[぀-ヿ㐀-鿿]/.test(t)
 
+/** the lines are Japanese as far as is known before one is read: the language chosen, or with none the interface's */
+export const talksJapanese = (language: string, locale: string) => language === 'ja' || (language === 'auto' && locale === 'ja')
 /** a voice for this text: the chosen one, else one in the text's language (Chinese / Japanese / English) */
 function pick(text: string, v: Voice): SpeechSynthesisVoice | null {
   const all = voices()

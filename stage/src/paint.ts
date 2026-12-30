@@ -9,6 +9,7 @@ import { features } from './core/platform'
 import type { ImageGeometry } from './attachments'
 import type { Conv } from './tape'
 import type { CharacterItem, ImageItem, Scene, SubtitleItem, TextItem } from './scene'
+import { aiLabelOn } from './aiLabel'
 import { estimate } from './speech'
 import { familyOf } from './widgetPaint'
 
@@ -269,9 +270,10 @@ export function paintMark(g: CanvasRenderingContext2D, w: number, h: number) {
   g.restore()
 }
 
-/** an AI character in sight: the picture says so, in every build. Platforms ask for it plainly on an AI host's stream
- *  (bilibili: an AI 主播 marked clearly in the room); livliv.ai/stage words it as the site's own videos do */
-export const showsAI = (s: Scene) => s.items.some((i) => i.kind === 'character' && i.lines === 'ai' && !i.hidden)
+/** an AI character in sight, and the picture says so (aiLabel.ts: a switch, off at first). Platforms ask for it plainly
+ *  on an AI host's stream (bilibili: an AI 主播 marked clearly in the room); livliv.ai/stage words it as the site's own
+ *  videos do */
+export const showsAI = (s: Scene) => aiLabelOn() && s.items.some((i) => i.kind === 'character' && i.lines === 'ai' && !i.hidden)
 export const aiLabel = () => features.host === 'site' ? tr('AI 生成') : tr('AI 主播')
 /** the label: a pill in the top left corner, its text about 28 px on a 1080p stage (size), `at` from the edges, white
  *  on dark glass so it reads on any background. The stage and the output show the same in CSS (Stage.tsx) */

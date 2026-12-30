@@ -32,6 +32,7 @@ export const PREFS = {
   'livliv-stage:goals': { group: 'audience', about: 'how far each goal bar on the stage is' },
   'livliv-stage:sounds': { group: 'scenes', about: 'the sound effects: which, their numbers, how loud' },
   'livliv-stage:blocked-viewers': { group: 'audience', about: 'viewers whose messages are never answered' },
+  'livliv-stage:ai-label': { group: 'audience', about: 'whether the picture says its host is an AI' },
   'livliv-stage:live-setup': { group: 'audience', about: 'live session limits and idle warm-up cadence' },
   'livliv-stage:person': { group: 'collab', about: 'your name in 好友联播' },
   'livliv-stage:relay': { group: 'collab', about: 'the 好友联播 service address' },
