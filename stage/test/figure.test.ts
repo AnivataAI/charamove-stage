@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { zipSync } from 'fflate'
-import driver from '@myriad-you/figure-player/driver.json' with { type: 'json' }
+import driver from '@charamove/player/driver.json' with { type: 'json' }
 import { FigureBody } from '../src/bodies/figure'
 import { playbackIn } from '../src/bodies/figureFiles'
 import { driverOf, faceDriver, figureExpressions, placeFigure, similarity, spread, through } from '../src/bodies/figureMap'

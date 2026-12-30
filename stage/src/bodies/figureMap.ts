@@ -1,8 +1,8 @@
 // A Charamove figure's words for the pose every character on the stage shares (the player's Params and expression weights):
-// what the driver of @myriad-you/figure-player is set to for them, which expressions a package has the drawings for, and
+// what the driver of @charamove/player is set to for them, which expressions a package has the drawings for, and
 // where a figure sits in its canvas. Pure: test/figure.test.ts.
-import type { Anime25DDriver } from '@myriad-you/figure-player'
-import { facePose } from '@myriad-you/figure-player/contract'
+import type { Anime25DDriver } from '@charamove/player'
+import { facePose } from '@charamove/player/contract'
 import type { BodyExpression, Pose } from '@livliv-dev/player/body'
 
 type NumberKey = { [K in keyof Anime25DDriver]: Anime25DDriver[K] extends number ? K : never }[keyof Anime25DDriver]
