@@ -13,7 +13,7 @@ notice is in neuro/THIRD_PARTY_NOTICES.md.
 
 Charamove figures are drawn with @charamove/player (MIT License,
 Copyright 2026 Myriad Contributors), from
-https://github.com/Myriad-You/charamove-player; its own NOTICE is in that
+https://github.com/AnivataAI/charamove-player; its own NOTICE is in that
 package. stage/test/fixtures/figure/ is that project's test figure,
 drawn by a script, under the same license.
 
