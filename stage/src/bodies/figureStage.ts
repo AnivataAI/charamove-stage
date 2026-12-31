@@ -1,8 +1,8 @@
-// The part of a Charamove figure that needs its player (@myriad-you/figure-player), loaded with the first figure
+// The part of a Charamove figure that needs its player (@charamove/player), loaded with the first figure
 // (bodies/figure.ts). The stage draws the package on a canvas of its own; the driving only follows what the pose asks:
 // the idle motion, the blinks, the speech and the tracking are the BodyPlayer's, the same as every character's. The
 // breath, the hair's and the clothes' physics are the figure's own.
-import { ANIME25D_PLAYBACK_VERSIONS_READ, Anime25DBasicDriving, Anime25DStage, isAnime25DPlayback, readAnime25DPlayback, type Anime25DPlayback, type Anime25DPlaybackDocument } from '@myriad-you/figure-player'
+import { ANIME25D_PLAYBACK_VERSIONS_READ, Anime25DBasicDriving, Anime25DStage, isAnime25DPlayback, readAnime25DPlayback, type Anime25DPlayback, type Anime25DPlaybackDocument } from '@charamove/player'
 import { newerPlayback, playbackIn } from './figureFiles'
 import { figureExpressions, type DriverPatch, type FigureExpressions } from './figureMap'
 
